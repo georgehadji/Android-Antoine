@@ -14,6 +14,7 @@ import {Shortcuts} from './components/shortcuts.js'
 import {TextInput} from './components/text-input.js'
 import {clickTargetAt, findFrameRow, frameRowSpan, type ClickTarget} from './lib/click-map.js'
 import {formatDuration, shortenPath, wrapText} from './lib/format.js'
+import {nodeEngine} from './lib/node-engine.js'
 import {isProbablyUrl} from './lib/platforms.js'
 import {useClipboardUrl} from './lib/use-clipboard-url.js'
 import {useMouseClick} from './lib/use-mouse-click.js'
@@ -86,7 +87,7 @@ function AppContent({
   const theme = useTheme()
   const {exit} = useApp()
   const {stdout} = useStdout()
-  const flow = useYoinkFlow({initialUrl, outDir, onOutcome})
+  const flow = useYoinkFlow({engine: nodeEngine, initialUrl, outDir, onOutcome})
   const {phase, url, urlInput, setUrlInput, history, platform, info, choices, submitUrl, pick, goBack, resetToInput} = flow
   // no url given — offer the clipboard url (⇥ to paste) when it already holds one
   const clipboardUrl = useClipboardUrl(!initialUrl && Boolean(process.stdout.isTTY))

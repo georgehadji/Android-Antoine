@@ -1,16 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {addToHistory, loadHistory} from './history.js'
 import {detectPlatform, isProbablyUrl, type Platform} from './platforms.js'
-import {ensureYtDlp, findFfmpeg} from './provision.js'
-import {discardInfoJson} from './info-files.js'
-import {
-  buildChoices,
-  downloadWithRefresh,
-  probe,
-  type DownloadChoice,
-  type DownloadProgress,
-  type VideoInfo,
-} from './ytdlp.js'
+import type {addToHistory, loadHistory} from './history.js'
+import type {discardInfoJson} from './info-files.js'
+import type {ensureYtDlp, findFfmpeg} from './provision.js'
+import type {buildChoices, downloadWithRefresh, probe, DownloadChoice, DownloadProgress, VideoInfo} from './ytdlp.js'
 
 export type Outcome = {filepath?: string}
 
@@ -28,6 +21,23 @@ export type Phase =
   | {name: 'done'; filepath: string}
   | {name: 'error'; message: string}
 
+/**
+ * Everything the flow does that touches the machine, passed in so the flow
+ * itself needs no Node: the terminal app hands in the real functions
+ * (node-engine.ts), the desktop window hands in ones that call across IPC.
+ * Must be a stable object — it is a dependency of the flow's callbacks.
+ */
+export type Engine = {
+  ensureYtDlp: typeof ensureYtDlp
+  probe: typeof probe
+  buildChoices: typeof buildChoices
+  downloadWithRefresh: typeof downloadWithRefresh
+  findFfmpeg: typeof findFfmpeg
+  discardInfoJson: typeof discardInfoJson
+  loadHistory: typeof loadHistory
+  addToHistory: typeof addToHistory
+}
+
 const PLAYLIST_MESSAGE =
   'That link is a whole playlist — run “yoinks --best --playlist <url>” (or --mp3) to get every video.'
 
@@ -39,17 +49,22 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
  * actions, so none of this needs a terminal to reason about.
  */
 export function useYoinkFlow({
+  engine,
   initialUrl,
   outDir,
   onOutcome,
+  playlistMessage = PLAYLIST_MESSAGE,
 }: {
+  engine: Engine
   initialUrl?: string
   outDir: string
   onOutcome: (outcome: Outcome) => void
+  /** Shown for a playlist link; the terminal's default points at --playlist, which a window has no use for. */
+  playlistMessage?: string
 }) {
   const [url, setUrl] = useState(initialUrl ?? '')
   const [urlInput, setUrlInput] = useState('')
-  const [history, setHistory] = useState(loadHistory)
+  const [history, setHistory] = useState(engine.loadHistory)
   const [platform, setPlatform] = useState<Platform>()
   const [info, setInfo] = useState<VideoInfo>()
   const [choices, setChoices] = useState<DownloadChoice[]>([])
@@ -66,29 +81,29 @@ export function useYoinkFlow({
     try {
       const ytdlp =
         ytdlpRef.current ||
-        (await ensureYtDlp(status => setPhase({name: 'probing', status}), controller.signal))
+        (await engine.ensureYtDlp(status => setPhase({name: 'probing', status}), controller.signal))
       ytdlpRef.current = ytdlp
       if (controller.signal.aborted) return
       setPhase({name: 'probing', status: 'fetching video info…'})
-      const {info: videoInfo, infoJsonPath} = await probe(ytdlp, targetUrl, controller.signal)
+      const {info: videoInfo, infoJsonPath} = await engine.probe(ytdlp, targetUrl, controller.signal)
       if (controller.signal.aborted) {
-        void discardInfoJson(infoJsonPath)
+        void engine.discardInfoJson(infoJsonPath)
         return
       }
       if (videoInfo._type === 'playlist') {
-        void discardInfoJson(infoJsonPath)
-        setPhase({name: 'error', message: PLAYLIST_MESSAGE})
+        void engine.discardInfoJson(infoJsonPath)
+        setPhase({name: 'error', message: playlistMessage})
         return
       }
       infoJsonRef.current = infoJsonPath
       setInfo(videoInfo)
-      setChoices(buildChoices(videoInfo))
+      setChoices(engine.buildChoices(videoInfo))
       setPhase({name: 'picking'})
     } catch (error) {
       if (controller.signal.aborted) return
       setPhase({name: 'error', message: errorMessage(error)})
     }
-  }, [])
+  }, [engine, playlistMessage])
 
   useEffect(() => {
     if (initialUrl) void startProbe(initialUrl)
@@ -100,7 +115,7 @@ export function useYoinkFlow({
   // every way back to the input screen passes through here, so this is the
   // one place the probe's info file gets released
   const resetToInput = useCallback(() => {
-    if (infoJsonRef.current) void discardInfoJson(infoJsonRef.current)
+    if (infoJsonRef.current) void engine.discardInfoJson(infoJsonRef.current)
     infoJsonRef.current = undefined
     setUrl('')
     setUrlInput('')
@@ -108,7 +123,7 @@ export function useYoinkFlow({
     setInfo(undefined)
     setChoices([])
     setPhase({name: 'input'})
-  }, [])
+  }, [engine])
 
   const cancelRun = useCallback(() => {
     abortRef.current?.abort()
@@ -143,9 +158,9 @@ export function useYoinkFlow({
           setPhase(prev => (prev.name === 'downloading' ? {...prev, processing: true} : prev)),
       }
       try {
-        const ffmpegLocation = await findFfmpeg()
+        const ffmpegLocation = await engine.findFfmpeg()
         // reuse the probe's metadata — starts immediately instead of re-extracting
-        const filepath = await downloadWithRefresh(
+        const filepath = await engine.downloadWithRefresh(
           {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir, infoJsonPath: infoJsonRef.current},
           {
             ...handlers,
@@ -156,7 +171,7 @@ export function useYoinkFlow({
           controller.signal,
         )
         onOutcome({filepath})
-        setHistory(addToHistory(url))
+        setHistory(engine.addToHistory(url))
         setPhase({name: 'done', filepath})
       } catch (error) {
         if (controller.signal.aborted) return

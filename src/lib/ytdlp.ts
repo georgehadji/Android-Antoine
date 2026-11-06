@@ -15,6 +15,7 @@ export type VideoInfo = {
   uploader?: string
   duration?: number
   webpage_url?: string
+  thumbnail?: string
   extractor_key?: string
   formats?: RawFormat[]
 }
@@ -45,7 +46,7 @@ export type ProbeResult = {
  */
 function spawnYtDlp(ytdlp: string, args: string[], signal?: AbortSignal): ChildProcess {
   debug(`spawn ${ytdlp} ${args.join(' ')}`)
-  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...args], {signal})
+  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...args], {signal, windowsHide: true}) // windowsHide: a GUI parent would otherwise flash a console window
   child.stdout?.setEncoding('utf8')
   child.stderr?.setEncoding('utf8')
   if (process.platform === 'win32' && child.pid) {
@@ -54,7 +55,7 @@ function spawnYtDlp(ytdlp: string, args: string[], signal?: AbortSignal): ChildP
     const pid = String(child.pid)
     const killLauncher = child.kill.bind(child)
     child.kill = () => {
-      spawn('taskkill', ['/pid', pid, '/T', '/F'], {stdio: 'ignore'}).on('error', () => killLauncher())
+      spawn('taskkill', ['/pid', pid, '/T', '/F'], {stdio: 'ignore', windowsHide: true}).on('error', () => killLauncher())
       return true
     }
   }

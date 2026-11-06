@@ -37,7 +37,8 @@ globalThis.fetch = (async (url: string) => {
     const key = sigMode === 'forged' ? generateKeyPairSync('rsa', {modulusLength: 2048}).privateKey : signer.privateKey
     return new Response(new Uint8Array(signDetached(Buffer.from(sums), key, fingerprint)))
   }
-  return new Response(name === 'SHA2-256SUMS' ? sums : body)
+  if (name === 'SHA2-256SUMS') return new Response(sums)
+  return new Response(body, {headers: {'content-length': String(body.length)}})
 }) as typeof fetch
 
 // no real processes: only the freshly downloaded `*.download` file can "run", and only when `runnable`;
@@ -121,6 +122,15 @@ test('ensureYtDlp installs the binary when the signature and hash match', async 
   assert.equal(path.dirname(resolved), binDir)
   assert.equal(fs.readFileSync(resolved, 'utf8'), 'not really yt-dlp')
   assert.equal(fs.readdirSync(binDir).length, 1)
+})
+
+test('the first install reports its download progress, so a first run never looks frozen', async () => {
+  const messages: string[] = []
+  await ensureYtDlp(message => messages.push(message))
+  assert.equal(messages[0], 'first run: fetching yt-dlp…')
+  assert.equal(messages.at(-1), 'first run: fetching yt-dlp… 100%')
+  fs.rmSync(binDir, {recursive: true, force: true})
+  fs.mkdirSync(binDir)
 })
 
 test('a current system yt-dlp is used as is', async () => {

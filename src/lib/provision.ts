@@ -30,7 +30,7 @@ function commandOutput(cmd: string, args: string[], timeout = 10_000): Promise<s
   return new Promise(resolve => {
     let child
     try {
-      child = spawn(cmd, args, {stdio: ['ignore', 'pipe', 'ignore'], timeout})
+      child = spawn(cmd, args, {stdio: ['ignore', 'pipe', 'ignore'], timeout, windowsHide: true})
     } catch {
       resolve(undefined)
       return
@@ -89,10 +89,13 @@ async function ensureManagedYtDlp(onStatus: (message: string) => void, signal?: 
 
   if (!asset) throw new Error(`yt-dlp has no download for this system (${process.platform}/${process.arch}). ${INSTALL_YOURSELF}`)
 
-  onStatus('first run: fetching yt-dlp…')
+  const label = 'first run: fetching yt-dlp'
+  onStatus(`${label}…`)
   await fs.mkdir(YOINKS_DIR, {recursive: true})
   try {
-    await withFetchLimit(signal, async limit => installRelease(local, asset, await fetchExpectedHash(asset, limit), limit))
+    await withFetchLimit(signal, async limit =>
+      installRelease(local, asset, await fetchExpectedHash(asset, limit), limit, onStatus, label),
+    )
   } catch (error) {
     // another Yoinks installed it first (on Windows the rename fails while that copy runs): use theirs
     if (await commandWorks(local, ['--version'])) return local
@@ -143,15 +146,39 @@ async function fetchExpectedHash(asset: string, signal: AbortSignal): Promise<st
 
 const sha256File = async (file: string) => createHash('sha256').update(await fs.readFile(file)).digest('hex')
 
+/** "first run: fetching yt-dlp… 42%" — undefined when the size is unknown, so the status stays as it was. */
+export function downloadStatus(label: string, received: number, total: number): string | undefined {
+  return total > 0 ? `${label}… ${Math.min(100, Math.floor((received / total) * 100))}%` : undefined
+}
+
 /** Download `asset`, require the verified hash, prove it runs, then move it over `local`. Leaves nothing behind on failure. */
-async function installRelease(local: string, asset: string, expected: string, signal: AbortSignal): Promise<void> {
+async function installRelease(
+  local: string,
+  asset: string,
+  expected: string,
+  signal: AbortSignal,
+  onStatus: (message: string) => void,
+  label: string,
+): Promise<void> {
   // unique, so two first runs at once never write the same file
   // shortcut: a hard kill mid-download leaves a stray *.download file; sweep old ones if they ever pile up
   const tmp = `${local}.${process.pid}-${randomUUID()}.download`
   try {
     const response = await fetchRelease(asset, signal)
     if (!response.body) throw new Error(`Could not download yt-dlp (${response.status}). Check your connection and try again.`)
-    await pipeline(Readable.fromWeb(response.body as never), createWriteStream(tmp), {signal})
+    const total = Number(response.headers.get('content-length'))
+    let received = 0
+    let lastStatus: string | undefined
+    // a pass-through stage that counts bytes; one status per whole percent, not per chunk
+    const countBytes = async function* (source: AsyncIterable<Buffer>) {
+      for await (const chunk of source) {
+        received += chunk.length
+        const status = downloadStatus(label, received, total)
+        if (status && status !== lastStatus) onStatus((lastStatus = status))
+        yield chunk
+      }
+    }
+    await pipeline(Readable.fromWeb(response.body as never), countBytes, createWriteStream(tmp), {signal})
     if ((await sha256File(tmp)) !== expected) {
       throw new Error('The downloaded yt-dlp failed its checksum check and was discarded. Try again.')
     }
@@ -181,7 +208,7 @@ async function updateIfStale(local: string, asset: string, onStatus: (message: s
     await withFetchLimit(signal, async limit => {
       const expected = await fetchExpectedHash(asset, limit)
       // an up-to-date copy costs ~2 KB (sums + signature), not 18 MB
-      if (expected !== (await sha256File(local))) await installRelease(local, asset, expected, limit)
+      if (expected !== (await sha256File(local))) await installRelease(local, asset, expected, limit, onStatus, 'updating yt-dlp')
     })
   } catch (error) {
     if (signal?.aborted) throw error // Esc: stop right away and leave the old copy alone
@@ -190,6 +217,9 @@ async function updateIfStale(local: string, asset: string, onStatus: (message: s
   }
   await fs.utimes(local, stamp, stamp)
 }
+
+/** Files inside an Electron app.asar can't be executed; the build unpacks them next to it. A no-op everywhere else. */
+export const outOfAsar = (file: string) => file.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
 
 /**
  * Find ffmpeg for stream merging / mp3 extraction: system install first,
@@ -200,7 +230,8 @@ export async function findFfmpeg(): Promise<string | undefined> {
   if (await commandWorks('ffmpeg', ['-version'])) return undefined // on PATH, yt-dlp finds it itself
   try {
     const mod = await import('ffmpeg-static')
-    const ffmpegPath = (mod.default ?? mod) as unknown as string | null
+    const bundled = (mod.default ?? mod) as unknown as string | null
+    const ffmpegPath = bundled && outOfAsar(bundled)
     if (ffmpegPath && (await commandWorks(ffmpegPath, ['-version']))) return ffmpegPath
   } catch {
     // ffmpeg-static not installed or unsupported platform

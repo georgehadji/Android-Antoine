@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import {PassThrough} from 'node:stream'
+import test from 'node:test'
+import {render, Text} from 'ink'
+import React from 'react'
+import {useYoinkFlow, type Engine} from './use-yoink-flow.js'
+
+// The flow takes its I/O as an Engine, so the whole state machine runs here
+// against fakes: no terminal, no yt-dlp, no network.
+
+const URL_IN = 'https://youtu.be/abc'
+const SAVED = '/out/a.mp4'
+
+function setup(over: Partial<Engine> = {}, props: {playlistMessage?: string} = {}) {
+  const log = {discarded: [] as string[], history: [] as string[], outcomes: [] as unknown[]}
+  const engine: Engine = {
+    ensureYtDlp: async () => 'yt-dlp',
+    probe: async () => ({info: {title: 'A video'}, infoJsonPath: 'info.json'}),
+    buildChoices: () => [{kind: 'video', label: 'best', args: []}],
+    downloadWithRefresh: async () => SAVED,
+    findFfmpeg: async () => undefined,
+    discardInfoJson: async file => {
+      log.discarded.push(file)
+    },
+    loadHistory: () => [],
+    addToHistory: url => {
+      log.history.push(url)
+      return [url]
+    },
+    ...over,
+  }
+  const current: {flow?: ReturnType<typeof useYoinkFlow>} = {}
+  function Harness() {
+    current.flow = useYoinkFlow({engine, outDir: '/out', onOutcome: outcome => log.outcomes.push(outcome), ...props})
+    return React.createElement(Text, null, current.flow.phase.name)
+  }
+  const stdout = Object.assign(new PassThrough(), {isTTY: true, columns: 80, rows: 24})
+  const stdin = Object.assign(new PassThrough(), {isTTY: true, setRawMode: () => stdin, ref: () => stdin, unref: () => stdin})
+  const app = render(React.createElement(Harness), {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    patchConsole: false,
+  })
+  return {log, app, flow: () => current.flow!}
+}
+
+async function until(condition: () => boolean) {
+  for (let i = 0; i < 300 && !condition(); i++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.ok(condition(), 'timed out waiting for the flow')
+}
+
+/** A download that never finishes by itself; it only ends when the flow aborts it. */
+function hangingDownload(seen: {signal?: AbortSignal}): Engine['downloadWithRefresh'] {
+  return (_opts, _handlers, signal) => {
+    seen.signal = signal
+    return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+  }
+}
+
+test('a link goes input → picking → downloading → done, and is remembered', async () => {
+  const {flow, log, app} = setup()
+  assert.equal(flow().phase.name, 'input')
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  assert.equal(flow().choices.length, 1)
+  flow().pick(0)
+  await until(() => flow().phase.name === 'done')
+  assert.deepEqual(flow().phase, {name: 'done', filepath: SAVED})
+  assert.deepEqual(log.outcomes, [{filepath: SAVED}])
+  assert.deepEqual(log.history, [URL_IN])
+  app.unmount()
+})
+
+test('a playlist link ends in the caller’s message and releases the probe’s info file', async () => {
+  const {flow, log, app} = setup(
+    {probe: async () => ({info: {title: 'list', _type: 'playlist'}, infoJsonPath: 'list.json'})},
+    {playlistMessage: 'playlists are not supported here'},
+  )
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'error')
+  assert.deepEqual(flow().phase, {name: 'error', message: 'playlists are not supported here'})
+  assert.deepEqual(log.discarded, ['list.json'])
+  app.unmount()
+})
+
+test('an expired link shows as refreshing until the retry finishes', async () => {
+  let finish = () => {}
+  const {flow, app} = setup({
+    downloadWithRefresh: async (_opts, handlers) => {
+      handlers.onRefresh?.()
+      await new Promise<void>(resolve => (finish = resolve))
+      return SAVED
+    },
+  })
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0)
+  await until(() => {
+    const phase = flow().phase
+    return phase.name === 'downloading' && Boolean(phase.refreshing)
+  })
+  finish()
+  await until(() => flow().phase.name === 'done')
+  app.unmount()
+})
+
+test('going back mid-download aborts it, keeps the link in the box and releases the info file', async () => {
+  const seen: {signal?: AbortSignal} = {}
+  const {flow, log, app} = setup({downloadWithRefresh: hangingDownload(seen)})
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0)
+  await until(() => flow().phase.name === 'downloading' && Boolean(seen.signal))
+  flow().goBack()
+  await until(() => flow().phase.name === 'input')
+  assert.equal(seen.signal?.aborted, true)
+  assert.equal(flow().urlInput, URL_IN)
+  assert.deepEqual(log.discarded, ['info.json'])
+  assert.deepEqual(log.history, [])
+  app.unmount()
+})
+
+test('closing the window mid-download aborts it', async () => {
+  const seen: {signal?: AbortSignal} = {}
+  const {flow, app} = setup({downloadWithRefresh: hangingDownload(seen)})
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0)
+  await until(() => Boolean(seen.signal))
+  app.unmount()
+  assert.equal(seen.signal?.aborted, true)
+})

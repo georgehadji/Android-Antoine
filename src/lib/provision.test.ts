@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {checksumFor, downloadStatus, isOutdated, outOfAsar, predatesJsRuntimes} from './provision.js'
+import {checksumFor, downloadStatus, isOutdated, outOfAsar, predatesJsRuntimes, withFetchLimit} from './provision.js'
+
+test('an offline fetch of yt-dlp says to check the connection, and a cancel stays a cancel', async () => {
+  const offline = () => Promise.reject(new TypeError('fetch failed'))
+  await assert.rejects(withFetchLimit(undefined, offline), /Check your internet connection/)
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(withFetchLimit(controller.signal, offline), /^TypeError: fetch failed$/)
+})
 
 test('predatesJsRuntimes is true only for a readable release before 2025.11.12', () => {
   assert.equal(predatesJsRuntimes('2025.11.11'), true)

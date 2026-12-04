@@ -933,6 +933,9 @@ dialog.sheet:not([open])::backdrop {
 
 /* Windows high-contrast themes: the system colours win, so give every shape a real edge */
 @media (forced-colors: active) {
+  body {
+    background: Canvas; /* never rely on Mica behind a high-contrast theme */
+  }
   .card,
   .field,
   .pill,

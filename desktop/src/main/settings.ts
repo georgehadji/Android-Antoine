@@ -22,7 +22,8 @@ export function parseSettings(raw: unknown): Settings {
 
 export function loadSettings(file: string): Settings {
   try {
-    return parseSettings(JSON.parse(fs.readFileSync(file, 'utf8')))
+    // a file saved by Notepad or PowerShell can start with a byte-order mark, which JSON.parse rejects
+    return parseSettings(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')))
   } catch {
     return parseSettings(undefined)
   }

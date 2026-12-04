@@ -19,6 +19,8 @@ test('settings survive a save and load, and a missing file gives the defaults', 
   assert.deepEqual(loadSettings(file), {theme: 'system'})
   saveSettings(file, {theme: 'light', outDir: dir})
   assert.deepEqual(loadSettings(file), {theme: 'light', outDir: dir})
+  fs.writeFileSync(file, `﻿${JSON.stringify({theme: 'dark'})}`) // as PowerShell 5.1 writes it
+  assert.deepEqual(loadSettings(file), {theme: 'dark'})
   fs.rmSync(dir, {recursive: true, force: true})
 })
 

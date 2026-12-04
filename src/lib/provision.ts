@@ -120,12 +120,14 @@ async function ensureManagedYtDlp(onStatus: (message: string) => void, signal?: 
 // fails; replace with a stall timer like download's if that ever bites
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000
 
-async function withFetchLimit<T>(signal: AbortSignal | undefined, work: (limit: AbortSignal) => Promise<T>): Promise<T> {
+export async function withFetchLimit<T>(signal: AbortSignal | undefined, work: (limit: AbortSignal) => Promise<T>): Promise<T> {
   const limit = withTimeout(FETCH_TIMEOUT_MS, signal)
   try {
     return await work(limit.signal)
   } catch (error) {
     if (limit.timedOut) throw new Error('Timed out fetching yt-dlp. Check your connection and try again.')
+    // fetch's own network failure is a bare "fetch failed": say what it means
+    if (error instanceof TypeError && !signal?.aborted) throw new Error('Couldn’t download yt-dlp. Check your internet connection and try again.')
     throw error
   } finally {
     limit.clear()

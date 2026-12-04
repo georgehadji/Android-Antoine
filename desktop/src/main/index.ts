@@ -1,13 +1,32 @@
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainEvent, type IpcMainInvokeEvent} from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  Notification,
+  shell,
+  systemPreferences,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type NativeImage,
+} from 'electron'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {createHandlers, type RunEvent} from './ipc.js'
+import {hasMica, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const handlers = createHandlers({...nodeEngine, outDir: () => app.getPath('downloads')})
+const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json')
+let settings = loadSettings(SETTINGS_FILE)
+const outDir = () => settings.outDir ?? app.getPath('downloads')
+const handlers = createHandlers({...nodeEngine, outDir})
+const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
+let toast: Notification | undefined // held, or it can be collected before it is clicked
 
 const urlArgument = (argv: string[]) => argv.find(arg => isProbablyUrl(arg))
 
@@ -36,17 +55,93 @@ function listen(channel: string, work: (...args: unknown[]) => void) {
   })
 }
 
+function settingsReply(): SettingsReply {
+  const folder = outDir()
+  return {theme: settings.theme, folder, folderName: path.basename(folder) || folder}
+}
+
+function updateSettings(next: Settings): SettingsReply {
+  settings = next
+  saveSettings(SETTINGS_FILE, next)
+  nativeTheme.themeSource = next.theme
+  return settingsReply()
+}
+
+const symbolColor = () => (nativeTheme.shouldUseDarkColors ? '#ffffff' : '#000000')
+
+/** The taskbar button mirrors the download: a fraction when the size is known, a pulse otherwise. */
+function showTaskbarProgress(event: RunEvent) {
+  if (!win) return
+  if (event.type === 'progress' && event.progress.totalBytes) {
+    win.setProgressBar(Math.min(1, event.progress.downloadedBytes / event.progress.totalBytes))
+  } else if (event.type !== 'status') {
+    win.setProgressBar(1, {mode: 'indeterminate'})
+  }
+}
+
+/** A toast only when the window is in the background; clicking it shows the file. */
+function notifySaved(file: string) {
+  if (!win || win.isFocused() || !Notification.isSupported()) return
+  toast = new Notification({title: 'Saved', body: path.basename(file)})
+  toast.on('click', () => shell.showItemInFolder(file))
+  toast.show()
+}
+
 function registerIpc() {
   handle('antoine:initial-url', () => urlArgument(process.argv))
+  handle('antoine:app-info', () => ({
+    version: app.getVersion(),
+    mica: hasMica(),
+    accent: process.platform === 'win32' ? usableAccent(systemPreferences.getAccentColor()) : undefined,
+  }))
   handle('antoine:ensure', (event, id) => handlers.ensure(id, emitter(event, id)))
   handle('antoine:probe', (_event, id, url) => handlers.probe(id, url))
-  handle('antoine:download', (event, id, probeId, index) => handlers.download(id, probeId, index, emitter(event, id)))
+  handle('antoine:download', async (event, id, probeId, index) => {
+    const send = emitter(event, id)
+    try {
+      const file = await handlers.download(id, probeId, index, runEvent => {
+        showTaskbarProgress(runEvent)
+        send(runEvent)
+      })
+      const icon = await app.getFileIcon(file).catch(() => undefined)
+      if (icon) fileIcons.set(file, icon)
+      notifySaved(file)
+      return file
+    } finally {
+      win?.setProgressBar(-1)
+    }
+  })
   handle('antoine:history', () => handlers.history())
   handle('antoine:remember', (_event, url) => handlers.remember(url))
+  handle('antoine:settings', () => settingsReply())
+  handle('antoine:set-theme', (_event, theme) => {
+    if (!isTheme(theme)) throw new Error('Bad request.')
+    return updateSettings({...settings, theme})
+  })
+  handle('antoine:pick-folder', async () => {
+    const {canceled, filePaths} = await dialog.showOpenDialog(win!, {defaultPath: outDir(), properties: ['openDirectory', 'createDirectory']})
+    return canceled || !filePaths[0] ? settingsReply() : updateSettings({...settings, outDir: filePaths[0]})
+  })
+  // only a link ever leaves the clipboard; anything else stays private
+  handle('antoine:clipboard-link', async () => {
+    const text = (await clipboard.readText()).trim()
+    return text.length <= 4096 && isProbablyUrl(text) ? text : undefined
+  })
   listen('antoine:cancel', id => handlers.cancel(id))
   listen('antoine:discard', probeId => handlers.discard(probeId))
+  listen('antoine:copy', text => {
+    if (typeof text === 'string') void clipboard.writeText(text.slice(0, 20_000))
+  })
+  // the file actions work only on files this app saved
   listen('antoine:show', file => {
     if (handlers.wasSaved(file)) shell.showItemInFolder(file)
+  })
+  listen('antoine:open', file => {
+    if (handlers.wasSaved(file)) void shell.openPath(file)
+  })
+  listen('antoine:drag', file => {
+    const icon = handlers.wasSaved(file) ? fileIcons.get(file) : undefined
+    if (icon && win) win.webContents.startDrag({file: file as string, icon})
   })
 }
 
@@ -59,7 +154,7 @@ function createWindow() {
     show: false,
     title: 'Antoine',
     titleBarStyle: 'hidden',
-    titleBarOverlay: {color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#ffffff' : '#000000', height: 36},
+    titleBarOverlay: {color: '#00000000', symbolColor: symbolColor(), height: 36},
     backgroundMaterial: 'mica', // Windows 11 22H2+; older Windows ignores it
     webPreferences: {
       preload: path.join(here, '../preload/index.cjs'),
@@ -106,6 +201,9 @@ if (!app.requestSingleInstanceLock()) {
   })
   void app.whenReady().then(() => {
     app.setAppUserModelId('com.antoine.app')
+    nativeTheme.themeSource = settings.theme
+    // the caption buttons are drawn by Windows, so they follow the theme by hand
+    nativeTheme.on('updated', () => win?.setTitleBarOverlay({color: '#00000000', symbolColor: symbolColor(), height: 36}))
     registerIpc()
     createWindow()
   })

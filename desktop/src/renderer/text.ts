@@ -1,0 +1,28 @@
+import {truncate} from '../../../src/lib/format.js'
+
+/** The shared flow writes lower-case messages for the terminal; a window starts them with a capital. */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x", cut to fit one line. */
+export const shortLink = (link: string, max = 44) => truncate(link.replace(/^https?:\/\/(www\.)?/i, ''), max)
+
+/** The flow's status line, split into words and the percent it may end with ("first run: fetching yt-dlp… 42%"). */
+export function readStatus(status: string): {text: string; percent?: number} {
+  const match = /^(.*?)…(?: (\d{1,3})%)?$/.exec(status)
+  if (!match) return {text: sentence(status)}
+  const words = match[1] === 'first run: fetching yt-dlp' ? 'One-time setup: getting yt-dlp' : sentence(match[1]!)
+  return {text: `${words}…`, ...(match[2] ? {percent: Number(match[2])} : {})}
+}
+
+/** "240p · mp4 · ~302 KB" → name "240p" and detail "mp4 · ~302 KB". */
+export function splitLabel(label: string): {name: string; detail: string} {
+  const [name = '', ...rest] = label.split(' · ')
+  return {name: sentence(name), detail: rest.join(' · ')}
+}
+
+/** "240p · mp4 · ~302 KB" → "240p · mp4": what is being downloaded, without the estimate. */
+export const shortChoice = (label: string) => sentence(label.split(' · ').slice(0, 2).join(' · '))
+
+const pathParts = (file: string) => file.split(/[\\/]/)
+export const fileName = (file: string) => pathParts(file).at(-1) ?? file
+export const folderOf = (file: string) => pathParts(file).at(-2) ?? ''

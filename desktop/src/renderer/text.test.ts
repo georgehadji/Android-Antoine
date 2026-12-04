@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {fileName, folderOf, readStatus, shortChoice, shortLink, splitLabel} from './text.js'
+
+test('readStatus turns the first-run download into a setup line with its percent', () => {
+  assert.deepEqual(readStatus('first run: fetching yt-dlp… 42%'), {text: 'One-time setup: getting yt-dlp…', percent: 42})
+  assert.deepEqual(readStatus('first run: fetching yt-dlp…'), {text: 'One-time setup: getting yt-dlp…'})
+  assert.deepEqual(readStatus('fetching video info…'), {text: 'Fetching video info…'})
+  assert.deepEqual(readStatus("using your yt-dlp 2024.01.01 — it's old"), {text: "Using your yt-dlp 2024.01.01 — it's old"})
+})
+
+test('format labels split into a name and the details', () => {
+  assert.deepEqual(splitLabel('240p · mp4 · ~302 KB'), {name: '240p', detail: 'mp4 · ~302 KB'})
+  assert.deepEqual(splitLabel('audio only · mp3'), {name: 'Audio only', detail: 'mp3'})
+  assert.equal(shortChoice('audio only · mp3 · ~3 MB'), 'Audio only · mp3')
+})
+
+test('links and paths shorten for display', () => {
+  assert.equal(shortLink('https://www.youtube.com/watch?v=jNQXAC9IVRw'), 'youtube.com/watch?v=jNQXAC9IVRw')
+  assert.equal(fileName('C:\\Users\\me\\Downloads\\clip.mp4'), 'clip.mp4')
+  assert.equal(folderOf('C:\\Users\\me\\Downloads\\clip.mp4'), 'Downloads')
+  assert.equal(folderOf('/home/me/Videos/clip.mp4'), 'Videos')
+})

@@ -1,5 +1,6 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import type {ProbeReply, RunEvent} from '../main/ipc.js'
+import type {SettingsReply, Theme} from '../main/settings.js'
 
 type Reply<T> = {ok: true; value: T} | {ok: false; message: string}
 
@@ -20,6 +21,7 @@ function withEvents<T>(id: string, onEvent: (event: RunEvent) => void, run: () =
 /** Everything the window can do. Plain data in and out; the main process checks every argument. */
 const api = {
   initialUrl: () => call<string | undefined>('antoine:initial-url'),
+  appInfo: () => call<{version: string; mica: boolean; accent?: string}>('antoine:app-info'),
   ensure: (id: string, onStatus: (message: string) => void) =>
     withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<void>('antoine:ensure', id)),
   probe: (id: string, url: string) => call<ProbeReply>('antoine:probe', id, url),
@@ -29,7 +31,14 @@ const api = {
   discard: (probeId: string) => ipcRenderer.send('antoine:discard', probeId),
   history: () => call<string[]>('antoine:history'),
   remember: (url: string) => call<string[]>('antoine:remember', url),
+  settings: () => call<SettingsReply>('antoine:settings'),
+  setTheme: (theme: Theme) => call<SettingsReply>('antoine:set-theme', theme),
+  pickFolder: () => call<SettingsReply>('antoine:pick-folder'),
+  clipboardLink: () => call<string | undefined>('antoine:clipboard-link'),
+  copy: (text: string) => ipcRenderer.send('antoine:copy', text),
   showInFolder: (file: string) => ipcRenderer.send('antoine:show', file),
+  openFile: (file: string) => ipcRenderer.send('antoine:open', file),
+  startDrag: (file: string) => ipcRenderer.send('antoine:drag', file),
   onOpenUrl: (callback: (url: string) => void) => {
     const listener = (_event: IpcRendererEvent, url: string) => callback(url)
     ipcRenderer.on('antoine:open-url', listener)

@@ -1,29 +1,42 @@
-import {useEffect} from 'react'
-import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.js'
-import {useDownloadFlow} from '../../../src/lib/use-download-flow.js'
-import type {DownloadProgress} from '../../../src/lib/ytdlp.js'
+import {useEffect, useState} from 'react'
+import {isProbablyUrl} from '../../../src/lib/platforms.js'
+import {useDownloadFlow, type Phase} from '../../../src/lib/use-download-flow.js'
+import type {SettingsReply, Theme} from '../main/settings.js'
 import {ipcEngine} from './engine.js'
+import {DoneScreen, DownloadingScreen, ErrorScreen, InputScreen, PickingScreen, ProbingScreen, SettingsSheet} from './screens.js'
+import {readStatus} from './text.js'
 
 const PLAYLIST_MESSAGE = 'That link is a whole playlist. The app downloads one video at a time for now.'
 const noop = () => {}
 
-function progressText(progress: DownloadProgress | undefined): string {
-  if (!progress) return 'starting…'
-  const parts = [
-    progress.totalBytes
-      ? `${Math.floor((progress.downloadedBytes / progress.totalBytes) * 100)}% of ${formatBytes(progress.totalBytes)}`
-      : formatBytes(progress.downloadedBytes),
-    progress.speed ? formatSpeed(progress.speed) : '',
-    progress.eta ? `${formatDuration(progress.eta)} left` : '',
-    progress.totalParts > 1 ? `part ${progress.part} of ${progress.totalParts}` : '',
-  ]
-  return parts.filter(Boolean).join(' · ')
+/** What a screen reader hears: phase changes, and download progress in 10 % steps rather than every tick. */
+function announce(phase: Phase, title?: string): string {
+  switch (phase.name) {
+    case 'probing':
+      return readStatus(phase.status).text
+    case 'picking':
+      return `${title ?? 'Video'}. Choose a format.`
+    case 'downloading': {
+      if (phase.refreshing) return 'Link expired, refreshing.'
+      if (phase.processing) return 'Processing.'
+      const {downloadedBytes = 0, totalBytes} = phase.progress ?? {}
+      return totalBytes ? `Downloading, ${Math.floor((downloadedBytes / totalBytes) * 10) * 10} percent.` : 'Downloading.'
+    }
+    case 'done':
+      return 'Saved.'
+    default:
+      return '' // input needs nothing; the error screen is an alert of its own
+  }
 }
 
-export function App({initialUrl}: {initialUrl?: string}) {
+export function App({initialUrl, initialSettings, version}: {initialUrl?: string; initialSettings?: SettingsReply; version: string}) {
   // outDir is the main process's choice; the window never names a folder
   const flow = useDownloadFlow({engine: ipcEngine, initialUrl, outDir: '', onOutcome: noop, playlistMessage: PLAYLIST_MESSAGE})
-  const {phase, url, urlInput, setUrlInput, info, choices, submitUrl, pick, goBack, resetToInput} = flow
+  const {phase, url, urlInput, setUrlInput, history, platform, info, choices, submitUrl, pick, goBack, resetToInput} = flow
+  const [settings, setSettings] = useState(initialSettings)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [clipboardLink, setClipboardLink] = useState<string>()
+  const atInput = phase.name === 'input'
 
   // Esc means back or cancel, the same as in the terminal app
   useEffect(() => {
@@ -35,8 +48,49 @@ export function App({initialUrl}: {initialUrl?: string}) {
   }, [phase.name, goBack])
 
   // a link handed to a second launch of the app lands in the box
-  useEffect(() => window.antoine.onOpenUrl(link => phase.name === 'input' && setUrlInput(link)), [phase.name, setUrlInput])
+  useEffect(() => window.antoine.onOpenUrl(link => atInput && setUrlInput(link)), [atInput, setUrlInput])
 
+  // offer the clipboard's link each time the window comes forward
+  useEffect(() => {
+    if (!atInput) return
+    const check = () => void window.antoine.clipboardLink().then(setClipboardLink, () => setClipboardLink(undefined))
+    check()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [atInput])
+
+  // Ctrl+V anywhere, or a link dropped on the window, starts right away
+  useEffect(() => {
+    if (!atInput || settingsOpen) return
+    const start = (text?: string) => {
+      const link = text?.trim()
+      if (!link || !isProbablyUrl(link)) return false
+      setUrlInput(link)
+      submitUrl(link)
+      return true
+    }
+    const onPaste = (event: ClipboardEvent) => {
+      // pasting into a link that is being edited is ordinary editing
+      if (event.target instanceof HTMLInputElement && event.target.value !== '') return
+      if (start(event.clipboardData?.getData('text'))) event.preventDefault()
+    }
+    const allowDrop = (event: DragEvent) => event.preventDefault()
+    const onDrop = (event: DragEvent) => {
+      event.preventDefault()
+      start(event.dataTransfer?.getData('text/uri-list').split(/\r?\n/)[0] || event.dataTransfer?.getData('text'))
+    }
+    window.addEventListener('paste', onPaste)
+    window.addEventListener('dragover', allowDrop)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragover', allowDrop)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [atInput, settingsOpen, setUrlInput, submitUrl])
+
+  const changeFolder = () => void window.antoine.pickFolder().then(setSettings, noop)
+  const changeTheme = (theme: Theme) => void window.antoine.setTheme(theme).then(setSettings, noop)
   const tryAgain = () => {
     resetToInput()
     setUrlInput(url) // keep the link, so trying again is one keypress
@@ -44,89 +98,41 @@ export function App({initialUrl}: {initialUrl?: string}) {
 
   return (
     <>
-      <div className="titlebar" />
-      <main>
-        <h1>Antoine</h1>
-
+      <div className="titlebar" aria-hidden="true">
+        Antoine
+      </div>
+      {/* keyed by phase, so each screen enters fresh and its own control takes the focus */}
+      <main className={`screen screen-${phase.name}`} key={phase.name}>
         {phase.name === 'input' && (
-          <>
-            <form
-              onSubmit={event => {
-                event.preventDefault()
-                submitUrl(urlInput)
-              }}
-            >
-              <input
-                type="url"
-                aria-label="Video link"
-                placeholder="https://youtube.com/watch?v=…"
-                value={urlInput}
-                onChange={event => setUrlInput(event.target.value)}
-                autoFocus
-              />
-              <button type="submit">Download</button>
-            </form>
-            {phase.warning && <p role="alert">{phase.warning}</p>}
-          </>
+          <InputScreen
+            value={urlInput}
+            onChange={setUrlInput}
+            onSubmit={submitUrl}
+            warning={phase.warning}
+            history={history}
+            clipboardLink={clipboardLink}
+            folderName={settings?.folderName}
+            onChangeFolder={changeFolder}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
         )}
-
-        {phase.name === 'probing' && (
-          <>
-            <p aria-live="polite">{phase.status}</p>
-            <button onClick={goBack}>Cancel</button>
-          </>
-        )}
-
-        {phase.name === 'picking' && (
-          <>
-            {info?.thumbnail && <img src={info.thumbnail} alt="" width={240} />}
-            <h2>{info?.title}</h2>
-            {info?.uploader && <p>{info.uploader}</p>}
-            <div className="choices" role="group" aria-label="Download as">
-              {choices.map((choice, index) => (
-                <button key={choice.label} onClick={() => pick(index)} autoFocus={index === 0}>
-                  {choice.label}
-                </button>
-              ))}
-            </div>
-            <button onClick={goBack}>Back</button>
-          </>
-        )}
-
-        {phase.name === 'downloading' && (
-          <>
-            <h2>{info?.title}</h2>
-            <p>{phase.choice.label}</p>
-            <progress
-              max={1}
-              value={phase.progress?.totalBytes && !phase.processing ? phase.progress.downloadedBytes / phase.progress.totalBytes : undefined}
-            />
-            <p aria-live="polite">
-              {phase.refreshing ? 'link expired, refreshing…' : phase.processing ? 'processing…' : progressText(phase.progress)}
-            </p>
-            <button onClick={goBack}>Cancel</button>
-          </>
-        )}
-
-        {phase.name === 'done' && (
-          <>
-            <p aria-live="polite">Saved {phase.filepath}</p>
-            <button onClick={() => window.antoine.showInFolder(phase.filepath)}>Show in folder</button>
-            <button onClick={resetToInput} autoFocus>
-              Download another
-            </button>
-          </>
-        )}
-
-        {phase.name === 'error' && (
-          <>
-            <p role="alert">{phase.message}</p>
-            <button onClick={tryAgain} autoFocus>
-              Try again
-            </button>
-          </>
-        )}
+        {phase.name === 'probing' && <ProbingScreen url={url} status={phase.status} onCancel={goBack} />}
+        {phase.name === 'picking' && <PickingScreen info={info} platform={platform} choices={choices} onPick={pick} onBack={goBack} />}
+        {phase.name === 'downloading' && <DownloadingScreen info={info} phase={phase} onCancel={goBack} />}
+        {phase.name === 'done' && <DoneScreen filepath={phase.filepath} onAnother={resetToInput} />}
+        {phase.name === 'error' && <ErrorScreen message={phase.message} url={url} version={version} onRetry={tryAgain} />}
       </main>
+      <div className="sr-only" aria-live="polite">
+        {announce(phase, info?.title)}
+      </div>
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        version={version}
+        onPickFolder={changeFolder}
+        onTheme={changeTheme}
+      />
     </>
   )
 }

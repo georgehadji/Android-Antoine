@@ -1,0 +1,410 @@
+import {useEffect, useRef, useState} from 'react'
+import logoDark from '../../../assets/logo-dark.svg'
+import logoLight from '../../../assets/logo-light.svg'
+import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.js'
+import type {Platform} from '../../../src/lib/platforms.js'
+import type {Phase} from '../../../src/lib/use-download-flow.js'
+import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
+import type {SettingsReply, Theme} from '../main/settings.js'
+import {Icon} from './icons.js'
+import {fileName, folderOf, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
+
+type DownloadingPhase = Extract<Phase, {name: 'downloading'}>
+
+// main's THEMES lives in a Node module, so the window keeps its own copy of the three names
+const THEMES: Theme[] = ['system', 'light', 'dark']
+
+export function InputScreen(props: {
+  value: string
+  onChange: (value: string) => void
+  onSubmit: (value: string) => void
+  warning?: string
+  history: string[]
+  clipboardLink?: string
+  folderName?: string
+  onChangeFolder: () => void
+  onOpenSettings: () => void
+}) {
+  const {value, onChange, onSubmit, warning, clipboardLink} = props
+  return (
+    <>
+      <div className="hero">
+        <img className="logo show-light" src={logoLight} alt="Antoine" />
+        <img className="logo show-dark" src={logoDark} alt="Antoine" />
+        <h1 className="large-title">Download any video</h1>
+        <p className="subhead">Paste a link from YouTube, X, Instagram, TikTok or 1,800+ other sites.</p>
+      </div>
+      <form
+        className="field"
+        onSubmit={event => {
+          event.preventDefault()
+          onSubmit(value)
+        }}
+      >
+        <Icon name="link" />
+        <input
+          type="url"
+          aria-label="Video link"
+          placeholder="Paste a link"
+          value={value}
+          onChange={event => onChange(event.target.value)}
+          list="history"
+          spellCheck={false}
+          autoFocus
+        />
+        <datalist id="history">
+          {props.history.map(entry => (
+            <option key={entry} value={entry} />
+          ))}
+        </datalist>
+        <button className="pill accent" type="submit" disabled={!value.trim()}>
+          Download
+        </button>
+      </form>
+      {warning ? (
+        <p className="warning" role="alert">
+          {sentence(warning)}
+        </p>
+      ) : clipboardLink && clipboardLink !== value ? (
+        <button className="chip" onClick={() => onSubmit(clipboardLink)}>
+          <Icon name="clipboard" size={16} />
+          Paste <b>{shortLink(clipboardLink, 36)}</b> from clipboard
+        </button>
+      ) : null}
+      <div className="grow" />
+      <footer className="foot">
+        <Icon name="folder" size={16} />
+        <span>
+          Saves to <b>{props.folderName ?? 'Downloads'}</b>
+        </span>
+        <button className="link" onClick={props.onChangeFolder}>
+          Change
+        </button>
+        <span className="grow" />
+        <button className="icon-btn" aria-label="Settings" title="Settings" onClick={props.onOpenSettings}>
+          <Icon name="settings" />
+        </button>
+      </footer>
+    </>
+  )
+}
+
+export function ProbingScreen({url, status, onCancel}: {url: string; status: string; onCancel: () => void}) {
+  const {text, percent} = readStatus(status)
+  return (
+    <>
+      <p className="site">
+        <Icon name="globe" size={16} />
+        {shortLink(url)}
+      </p>
+      <div className="card probe" aria-hidden="true">
+        <div className="skel thumb" />
+        <div className="skel-lines">
+          <div className="skel line" style={{width: '85%'}} />
+          <div className="skel line" style={{width: '60%'}} />
+          <div className="skel line" style={{width: '35%', marginTop: 18}} />
+        </div>
+      </div>
+      <div className="status">
+        <p>{text}</p>
+        {percent !== undefined && (
+          <>
+            <div className="bar thin" role="progressbar" aria-label="Getting yt-dlp" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+              <i style={{width: `${percent}%`}} />
+            </div>
+            <p className="caption-text nums">{percent} %</p>
+          </>
+        )}
+      </div>
+      <div className="grow" />
+      <button className="pill" onClick={onCancel}>
+        Cancel
+      </button>
+    </>
+  )
+}
+
+function VideoHeader({info, detail, small}: {info?: VideoInfo; detail: string[]; small?: boolean}) {
+  return (
+    <div className="video">
+      <div className={small ? 'thumb small' : 'thumb'}>
+        {info?.thumbnail && <img src={info.thumbnail} alt="" referrerPolicy="no-referrer" />}
+        {!small && info?.duration ? <span className="badge nums">{formatDuration(info.duration)}</span> : null}
+      </div>
+      <div className="meta">
+        <h2 className={small ? 'title3' : 'title2'}>{info?.title}</h2>
+        {detail.filter(Boolean).map(line => (
+          <p key={line} className="secondary">
+            {line}
+          </p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function PickingScreen(props: {
+  info?: VideoInfo
+  platform?: Platform
+  choices: DownloadChoice[]
+  onPick: (index: number) => void
+  onBack: () => void
+}) {
+  const {choices, onPick} = props
+  const [selected, setSelected] = useState(0)
+  const indexed = choices.map((choice, index) => ({choice, index}))
+  const groups = [
+    ['Video', indexed.filter(item => item.choice.kind === 'video')],
+    ['Audio', indexed.filter(item => item.choice.kind === 'audio')],
+  ] as const
+  // the list is sorted best first; the fallback "best available" row needs no badge
+  const best = choices[0]?.kind === 'video' && !choices[0].label.startsWith('best') ? 0 : -1
+
+  return (
+    <form
+      className="stack"
+      onSubmit={event => {
+        event.preventDefault()
+        onPick(selected)
+      }}
+    >
+      <VideoHeader info={props.info} detail={[props.info?.uploader ?? '', props.platform?.label ?? '']} />
+      <div className="picker-list">
+        {groups.map(
+          ([label, items]) =>
+            items.length > 0 && (
+              <div key={label} role="radiogroup" aria-label={label}>
+                <div className="group-label" aria-hidden="true">
+                  {label}
+                </div>
+                <div className="card choices">
+                  {items.map(({choice, index}) => {
+                    const {name, detail} = splitLabel(choice.label)
+                    return (
+                      <label key={index} className={index === selected ? 'choice selected' : 'choice'} onDoubleClick={() => onPick(index)}>
+                        <input type="radio" name="format" checked={index === selected} onChange={() => setSelected(index)} autoFocus={index === selected} />
+                        <span className="lbl">{name}</span>
+                        {index === best && <span className="tag">Best</span>}
+                        <span className="fmt">{detail}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            ),
+        )}
+      </div>
+      <div className="actions">
+        <button type="button" className="pill ghost" onClick={props.onBack}>
+          <Icon name="chevron-left" size={16} />
+          Back
+        </button>
+        <span className="grow" />
+        <button type="submit" className="pill accent">
+          <Icon name="download" size={16} />
+          Download
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; phase: DownloadingPhase; onCancel: () => void}) {
+  const {progress, processing, refreshing} = phase
+  const named = refreshing ? 'Link expired, refreshing…' : processing ? 'Processing…' : !progress ? 'Starting…' : undefined
+  const fraction = !named && progress?.totalBytes ? Math.min(1, progress.downloadedBytes / progress.totalBytes) : undefined
+  const percent = fraction === undefined ? undefined : Math.floor(fraction * 100)
+  const live = !named && progress
+  const bytes = live
+    ? [
+        progress.totalBytes ? `${formatBytes(progress.downloadedBytes)} of ${formatBytes(progress.totalBytes)}` : formatBytes(progress.downloadedBytes),
+        progress.totalParts > 1 ? `part ${progress.part} of ${progress.totalParts}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+
+  return (
+    <>
+      <VideoHeader small info={info} detail={[shortChoice(phase.choice.label)]} />
+      <div className="card progress-card">
+        <div className="top">
+          <span className={percent === undefined ? 'state' : 'pct nums'}>{percent === undefined ? (named ?? 'Downloading…') : `${percent} %`}</span>
+          <span className="caption-text nums">{live && progress.eta ? `${formatDuration(progress.eta)} left` : ''}</span>
+        </div>
+        <div
+          className={fraction === undefined ? 'bar indeterminate' : 'bar'}
+          role="progressbar"
+          aria-label="Download progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <i style={fraction === undefined ? undefined : {width: `${fraction * 100}%`}} />
+        </div>
+        <div className="bottom nums">
+          <span>{bytes}</span>
+          <span>{live && progress.speed ? formatSpeed(progress.speed) : ''}</span>
+        </div>
+      </div>
+      <div className="grow" />
+      <button className="pill" onClick={onCancel}>
+        Cancel
+      </button>
+    </>
+  )
+}
+
+export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
+  const name = fileName(filepath)
+  const audio = /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name)
+  return (
+    <>
+      <div className="mark ok" aria-hidden="true">
+        <Icon name="check" size={32} />
+      </div>
+      <h1 className="title1">Saved</h1>
+      <div
+        className="card file-card"
+        title={filepath}
+        draggable
+        onDragStart={event => {
+          // Windows runs the drag, so Explorer and chat apps get the real file
+          event.preventDefault()
+          window.antoine.startDrag(filepath)
+        }}
+      >
+        <div className="icon-tile" aria-hidden="true">
+          <Icon name={audio ? 'music' : 'file-video'} />
+        </div>
+        <div className="file-text">
+          <p className="fname">{name}</p>
+          <p className="where">{folderOf(filepath)}</p>
+        </div>
+        <div className="file-actions">
+          <button className="icon-btn" aria-label="Open" title="Open" onClick={() => window.antoine.openFile(filepath)}>
+            <Icon name="external-link" />
+          </button>
+          <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(filepath)}>
+            <Icon name="folder" />
+          </button>
+        </div>
+      </div>
+      <p className="caption-text hint">Drag the file anywhere to share it.</p>
+      <div className="grow" />
+      <button className="pill accent wide" onClick={onAnother} autoFocus>
+        Download another
+      </button>
+    </>
+  )
+}
+
+export function ErrorScreen({message, url, version, onRetry}: {message: string; url: string; version: string; onRetry: () => void}) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const id = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(id)
+  }, [copied])
+  const copy = () => {
+    window.antoine.copy([`Antoine ${version}`, url && `Link: ${url}`, `Error: ${message}`].filter(Boolean).join('\n'))
+    setCopied(true)
+  }
+  return (
+    <>
+      <div className="mark bad" aria-hidden="true">
+        <Icon name="alert" size={32} />
+      </div>
+      <h1 className="title1">Couldn’t get that video</h1>
+      {/* shown as written: yt-dlp's errors can start with a case-sensitive video id */}
+      <p className="body" role="alert">
+        {message}
+      </p>
+      {url && <p className="caption-text">{shortLink(url)}</p>}
+      <div className="grow" />
+      <div className="actions center">
+        <button className="pill" onClick={copy}>
+          <Icon name={copied ? 'check' : 'copy'} size={16} />
+          {copied ? 'Copied' : 'Copy details'}
+        </button>
+        <button className="pill accent" onClick={onRetry} autoFocus>
+          <Icon name="rotate" size={16} />
+          Try again
+        </button>
+      </div>
+    </>
+  )
+}
+
+export function SettingsSheet(props: {
+  open: boolean
+  onClose: () => void
+  settings?: SettingsReply
+  version: string
+  onPickFolder: () => void
+  onTheme: (theme: Theme) => void
+}) {
+  const {open, onClose, settings} = props
+  const ref = useRef<HTMLDialogElement>(null)
+  // a modal <dialog> brings the focus trap, Esc and the dimmed backdrop for free
+  useEffect(() => {
+    const dialog = ref.current
+    if (open && dialog && !dialog.open) dialog.showModal()
+    if (!open && dialog?.open) dialog.close()
+  }, [open])
+
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby="settings-title" onClose={onClose} onClick={event => event.target === ref.current && onClose()}>
+      <div className="sheet-body">
+        <header>
+          <h2 id="settings-title" className="title3">
+            Settings
+          </h2>
+          <button className="pill accent small" onClick={onClose} autoFocus>
+            Done
+          </button>
+        </header>
+        <div className="setting">
+          <div className="setting-text">
+            <p className="s-label">Download folder</p>
+            <p className="path">{settings?.folder}</p>
+          </div>
+          <button className="pill small" onClick={props.onPickFolder}>
+            Change…
+          </button>
+        </div>
+        <div className="setting">
+          <p className="s-label" id="appearance-label">
+            Appearance
+          </p>
+          <div className="segmented" role="group" aria-labelledby="appearance-label">
+            {THEMES.map(theme => (
+              <button key={theme} aria-pressed={settings?.theme === theme} onClick={() => props.onTheme(theme)}>
+                {sentence(theme)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <details className="about">
+          <summary>About Antoine and licences</summary>
+          <p>Antoine {props.version}, MIT licence.</p>
+          <p>
+            Downloads use{' '}
+            <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noreferrer">
+              yt-dlp
+            </a>{' '}
+            (Unlicense) and{' '}
+            <a href="https://ffmpeg.org/legal.html" target="_blank" rel="noreferrer">
+              ffmpeg
+            </a>{' '}
+            (GPL; source at{' '}
+            <a href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">
+              ffmpeg.org
+            </a>
+            ). Type is Inter (SIL Open Font Licence); icons are Lucide (ISC).
+          </p>
+        </details>
+      </div>
+    </dialog>
+  )
+}

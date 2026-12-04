@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadOptions} from '../../../src/lib/ytdlp.js'
-import {createHandlers} from './ipc.js'
+import {createHandlers, isMediaFile} from './ipc.js'
 
 // The window is the less-trusted side: these check that nothing it sends gets
 // executed or written as given, using a fake engine (no yt-dlp, no network).
@@ -136,4 +136,12 @@ test('only a file this app downloaded may be shown in Explorer', async () => {
   await handlers.download('d1', probeId, 0, noSend)
   assert.equal(handlers.wasSaved('C:/Downloads/a.mp4'), true)
   assert.equal(handlers.wasSaved('C:/Windows/System32/cmd.exe'), false)
+})
+
+test('only video and audio files are opened; anything else is shown in Explorer', () => {
+  assert.equal(isMediaFile('C:/Downloads/Me at the zoo.MP4'), true)
+  assert.equal(isMediaFile('C:/Downloads/song.opus'), true)
+  for (const file of ['C:/Downloads/x.exe', 'C:/Downloads/x.mp4.bat', 'C:/Downloads/x.lnk', 'C:/Downloads/mp4']) {
+    assert.equal(isMediaFile(file), false, file)
+  }
 })

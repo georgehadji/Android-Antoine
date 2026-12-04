@@ -6,6 +6,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   Notification,
   shell,
@@ -16,7 +17,7 @@ import {
 } from 'electron'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
-import {createHandlers, type RunEvent} from './ipc.js'
+import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 import {hasMica, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -137,11 +138,13 @@ function registerIpc() {
     if (handlers.wasSaved(file)) shell.showItemInFolder(file)
   })
   listen('antoine:open', file => {
-    if (handlers.wasSaved(file)) void shell.openPath(file)
+    if (!handlers.wasSaved(file)) return
+    if (isMediaFile(file)) void shell.openPath(file)
+    else shell.showItemInFolder(file) // never run what a site managed to save as a program
   })
   listen('antoine:drag', file => {
-    const icon = handlers.wasSaved(file) ? fileIcons.get(file) : undefined
-    if (icon && win) win.webContents.startDrag({file: file as string, icon})
+    // without its icon (getFileIcon failed) the drag still works, just without a picture
+    if (handlers.wasSaved(file) && win) win.webContents.startDrag({file, icon: fileIcons.get(file) ?? nativeImage.createEmpty()})
   })
 }
 

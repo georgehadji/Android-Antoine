@@ -133,8 +133,8 @@ function VideoHeader({info, detail, small}: {info?: VideoInfo; detail: string[];
       </div>
       <div className="meta">
         <h2 className={small ? 'title3' : 'title2'}>{info?.title}</h2>
-        {detail.filter(Boolean).map(line => (
-          <p key={line} className="secondary">
+        {detail.filter(Boolean).map((line, index) => (
+          <p key={index} className="secondary">
             {line}
           </p>
         ))}
@@ -169,11 +169,12 @@ export function PickingScreen(props: {
       }}
     >
       <VideoHeader info={props.info} detail={[props.info?.uploader ?? '', props.platform?.label ?? '']} />
-      <div className="picker-list">
+      {/* one radio group for every format (the radios share a name, so arrow keys cross from Video to Audio) */}
+      <div className="picker-list" role="radiogroup" aria-label="Format">
         {groups.map(
           ([label, items]) =>
             items.length > 0 && (
-              <div key={label} role="radiogroup" aria-label={label}>
+              <div key={label} role="group" aria-label={label}>
                 <div className="group-label" aria-hidden="true">
                   {label}
                 </div>
@@ -346,6 +347,7 @@ export function SettingsSheet(props: {
 }) {
   const {open, onClose, settings} = props
   const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false) // a drag from the sheet that ends outside it is no backdrop click
   // a modal <dialog> brings the focus trap, Esc and the dimmed backdrop for free
   useEffect(() => {
     const dialog = ref.current
@@ -354,7 +356,10 @@ export function SettingsSheet(props: {
   }, [open])
 
   return (
-    <dialog ref={ref} className="sheet" aria-labelledby="settings-title" onClose={onClose} onClick={event => event.target === ref.current && onClose()}>
+    <dialog ref={ref} className="sheet" aria-labelledby="settings-title" onClose={onClose}
+      onMouseDown={event => (pressedBackdrop.current = event.target === ref.current)}
+      onClick={event => pressedBackdrop.current && event.target === ref.current && onClose()}
+    >
       <div className="sheet-body">
         <header>
           <h2 id="settings-title" className="title3">

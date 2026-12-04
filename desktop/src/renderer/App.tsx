@@ -20,7 +20,8 @@ function announce(phase: Phase, title?: string): string {
       if (phase.refreshing) return 'Link expired, refreshing.'
       if (phase.processing) return 'Processing.'
       const {downloadedBytes = 0, totalBytes} = phase.progress ?? {}
-      return totalBytes ? `Downloading, ${Math.floor((downloadedBytes / totalBytes) * 10) * 10} percent.` : 'Downloading.'
+      // capped: yt-dlp's size is often an estimate the download overshoots
+      return totalBytes ? `Downloading, ${Math.floor(Math.min(1, downloadedBytes / totalBytes) * 10) * 10} percent.` : 'Downloading.'
     }
     case 'done':
       return 'Saved.'
@@ -37,15 +38,21 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [clipboardLink, setClipboardLink] = useState<string>()
   const atInput = phase.name === 'input'
+  const tryAgain = () => {
+    resetToInput()
+    setUrlInput(url) // keep the link, so trying again is one keypress
+  }
 
-  // Esc means back or cancel, the same as in the terminal app
+  // Esc means back or cancel, the same as in the terminal app; after an error it keeps the link, like Try again
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && phase.name !== 'input') goBack()
+      if (event.key !== 'Escape' || phase.name === 'input') return
+      if (phase.name === 'error') tryAgain()
+      else goBack()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase.name, goBack])
+  })
 
   // a link handed to a second launch of the app lands in the box
   useEffect(() => window.antoine.onOpenUrl(link => atInput && setUrlInput(link)), [atInput, setUrlInput])
@@ -77,7 +84,9 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
     const allowDrop = (event: DragEvent) => event.preventDefault()
     const onDrop = (event: DragEvent) => {
       event.preventDefault()
-      start(event.dataTransfer?.getData('text/uri-list').split(/\r?\n/)[0] || event.dataTransfer?.getData('text'))
+      // text/uri-list may carry # comment lines (RFC 2483); the first real line is the link
+      const listed = event.dataTransfer?.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'))
+      start(listed || event.dataTransfer?.getData('text'))
     }
     window.addEventListener('paste', onPaste)
     window.addEventListener('dragover', allowDrop)
@@ -91,10 +100,6 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
 
   const changeFolder = () => void window.antoine.pickFolder().then(setSettings, noop)
   const changeTheme = (theme: Theme) => void window.antoine.setTheme(theme).then(setSettings, noop)
-  const tryAgain = () => {
-    resetToInput()
-    setUrlInput(url) // keep the link, so trying again is one keypress
-  }
 
   return (
     <>

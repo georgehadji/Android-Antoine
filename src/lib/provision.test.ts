@@ -3,11 +3,20 @@ import test from 'node:test'
 import {checksumFor, downloadStatus, isOutdated, outOfAsar, predatesJsRuntimes, withFetchLimit} from './provision.js'
 
 test('an offline fetch of yt-dlp says to check the connection, and a cancel stays a cancel', async () => {
-  const offline = () => Promise.reject(new TypeError('fetch failed'))
-  await assert.rejects(withFetchLimit(undefined, offline), /Check your internet connection/)
+  const fail = (message: string, code?: string) => () =>
+    Promise.reject(new TypeError(message, code ? {cause: Object.assign(new Error(code), {code})} : {}))
+  await assert.rejects(withFetchLimit(undefined, fail('fetch failed', 'ENOTFOUND')), (error: Error) => {
+    assert.equal(error.message, 'Couldn’t download yt-dlp. Check your internet connection and try again. (ENOTFOUND)')
+    assert.ok(error.cause instanceof TypeError)
+    return true
+  })
+  await assert.rejects(withFetchLimit(undefined, fail('terminated')), /Check your internet connection and try again\.$/)
+  await assert.rejects(withFetchLimit(undefined, fail('fetch failed', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE')), /certificate isn’t trusted \(UNABLE_TO_VERIFY_LEAF_SIGNATURE\)/)
+  // a TypeError from a bug is not the network's fault, so it passes through
+  await assert.rejects(withFetchLimit(undefined, fail('Cannot read properties of null')), /^TypeError: Cannot read properties of null$/)
   const controller = new AbortController()
   controller.abort()
-  await assert.rejects(withFetchLimit(controller.signal, offline), /^TypeError: fetch failed$/)
+  await assert.rejects(withFetchLimit(controller.signal, fail('fetch failed')), /^TypeError: fetch failed$/)
 })
 
 test('predatesJsRuntimes is true only for a readable release before 2025.11.12', () => {

@@ -1,11 +1,19 @@
 ; electron-builder includes this file in the NSIS installer automatically.
-; electron-updater keeps a copy of the installer (about 145 MB) in its cache.
-; On a real uninstall, remove that cache. On an update, the old version's uninstaller
-; also runs, and the cache must stay, so skip it then.
-; Known limit (electron-builder 26.18): once the app has updated itself, a later uninstall
-; skips this, and also leaves the Start menu shortcut, with or without this macro.
+; Every install copies the installer (about 145 MB) into electron-updater's cache, as
+; $LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}. On a real uninstall, remove that cache.
+; An update also runs the old version's uninstaller, and then the cache must stay.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    RMDir /r "$LOCALAPPDATA\antoine-desktop-updater"
+    Push $R0
+    ; the installer writes the cache as the current user even for an all-users install
+    ${if} $installMode == "all"
+      SetShellVarContext current
+    ${endIf}
+    ${GetParent} "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}" $R0
+    RMDir /r "$R0"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
+    Pop $R0
   ${endIf}
 !macroend

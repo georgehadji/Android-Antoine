@@ -126,12 +126,29 @@ export async function withFetchLimit<T>(signal: AbortSignal | undefined, work: (
     return await work(limit.signal)
   } catch (error) {
     if (limit.timedOut) throw new Error('Timed out fetching yt-dlp. Check your connection and try again.')
-    // fetch's own network failure is a bare "fetch failed": say what it means
-    if (error instanceof TypeError && !signal?.aborted) throw new Error('Couldn’t download yt-dlp. Check your internet connection and try again.')
+    if (!signal?.aborted && isNetworkFailure(error)) throw networkError(error)
     throw error
   } finally {
     limit.clear()
   }
+}
+
+/** fetch's own failures: "fetch failed" before a response, "terminated" when the body is cut off. Any other TypeError is a bug, not the network. */
+const isNetworkFailure = (error: unknown): error is TypeError =>
+  error instanceof TypeError && (error.message === 'fetch failed' || error.message === 'terminated')
+
+/** Says what a bare "fetch failed" means, keeping the system's reason (ENOTFOUND, a certificate code…) for whoever reads it. */
+function networkError(error: TypeError): Error {
+  const code = (error.cause as {code?: unknown} | undefined)?.code
+  const reason = typeof code === 'string' ? ` (${code})` : ''
+  // a certificate the system doesn't trust means something on the network is intercepting it, not that it's down
+  if (typeof code === 'string' && /CERT|SIGNATURE|SELF_SIGNED/.test(code)) {
+    return new Error(
+      `Couldn’t download yt-dlp: the connection’s certificate isn’t trusted${reason}. A proxy or security software may be intercepting it.`,
+      {cause: error},
+    )
+  }
+  return new Error(`Couldn’t download yt-dlp. Check your internet connection and try again.${reason}`, {cause: error})
 }
 
 async function fetchRelease(name: string, signal: AbortSignal): Promise<Response> {

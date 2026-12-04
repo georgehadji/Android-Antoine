@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {useDownloadFlow, type Phase} from '../../../src/lib/use-download-flow.js'
-import type {SettingsReply, Theme} from '../main/settings.js'
+import type {Browser, SettingsReply, Theme} from '../main/settings.js'
 import {ipcEngine} from './engine.js'
 import {DoneScreen, DownloadingScreen, ErrorScreen, InputScreen, PickingScreen, ProbingScreen, SettingsSheet} from './screens.js'
 import {readStatus} from './text.js'
@@ -102,6 +102,7 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
 
   const changeFolder = () => void window.antoine.pickFolder().then(setSettings, noop)
   const changeTheme = (theme: Theme) => void window.antoine.setTheme(theme).then(setSettings, noop)
+  const changeCookiesFrom = (browser: Browser | null) => void window.antoine.setCookiesFrom(browser).then(setSettings, noop)
 
   return (
     <>
@@ -140,6 +141,7 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
         version={version}
         onPickFolder={changeFolder}
         onTheme={changeTheme}
+        onCookiesFrom={changeCookiesFrom}
       />
     </>
   )

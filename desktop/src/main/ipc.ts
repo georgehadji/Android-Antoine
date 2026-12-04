@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
-import type {DownloadChoice, DownloadProgress, VideoInfo} from '../../../src/lib/ytdlp.js'
+import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
 
 /** Pushed to the window while a run is going. */
 export type RunEvent =
@@ -12,7 +12,8 @@ export type RunEvent =
 
 export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadChoice[]}
 
-type Deps = Engine & {outDir: () => string}
+/** The browser to sign in with, from the settings; undefined means none. */
+type Deps = Engine & {outDir: () => string; cookiesFrom: () => string | undefined}
 type Send = (event: RunEvent) => void
 
 const MAX_URL_LENGTH = 4096
@@ -64,6 +65,12 @@ export function createHandlers(deps: Deps) {
     }
   }
 
+  /** Without a sign-in set, a bot check gets pointed at the setting that can get past it. */
+  function withSignInHint(error: unknown): unknown {
+    if (!isBotCheck(error) || deps.cookiesFrom()) return error
+    return new Error(`${(error as Error).message} Or sign in with your browser: Settings → YouTube sign-in.`)
+  }
+
   function discardProbe(probeId: string) {
     const probe = probes.get(probeId)
     if (!probe) return
@@ -81,7 +88,9 @@ export function createHandlers(deps: Deps) {
       const target = url(link)
       return track(id, async signal => {
         if (!ytdlp) throw new Error('yt-dlp is not ready yet.')
-        const {info, infoJsonPath} = await deps.probe(ytdlp, target, signal)
+        const {info, infoJsonPath} = await deps.probe(ytdlp, target, signal, deps.cookiesFrom()).catch(error => {
+          throw withSignInHint(error)
+        })
         if (signal.aborted) {
           void deps.discardInfoJson(infoJsonPath)
           throw new Error('Cancelled.')
@@ -110,6 +119,7 @@ export function createHandlers(deps: Deps) {
         send({type: 'progress', progress})
       }
       return track(id, async signal => {
+        const cookiesFromBrowser = deps.cookiesFrom()
         const filepath = await deps.downloadWithRefresh(
           {
             ytdlp: binary,
@@ -118,6 +128,7 @@ export function createHandlers(deps: Deps) {
             choice,
             outDir: deps.outDir(),
             infoJsonPath: probe.infoJsonPath,
+            ...(cookiesFromBrowser ? {cookiesFromBrowser} : {}),
           },
           {
             onProgress: sendProgress,
@@ -125,7 +136,9 @@ export function createHandlers(deps: Deps) {
             onRefresh: () => send({type: 'refresh'}),
           },
           signal,
-        )
+        ).catch(error => {
+          throw withSignInHint(error) // a refresh re-extracts, and can meet the same check
+        })
         saved.add(filepath)
         return filepath
       })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
-import type {DownloadOptions} from '../../../src/lib/ytdlp.js'
+import {BOT_CHECK_MESSAGE, type DownloadOptions} from '../../../src/lib/ytdlp.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 
 // The window is the less-trusted side: these check that nothing it sends gets
@@ -13,7 +13,7 @@ const CHOICES = [
   {kind: 'audio' as const, label: 'mp3', args: ['-x']},
 ]
 
-function setup(over: Partial<Engine> = {}) {
+function setup(over: Partial<Engine> = {}, cookiesFrom?: string) {
   const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[]}
   const engine: Engine = {
     ensureYtDlp: async () => 'C:/managed/yt-dlp.exe',
@@ -32,7 +32,7 @@ function setup(over: Partial<Engine> = {}) {
     addToHistory: url => [url],
     ...over,
   }
-  return {log, handlers: createHandlers({...engine, outDir: () => 'C:/Downloads'})}
+  return {log, handlers: createHandlers({...engine, outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
 }
 
 const noSend = () => {}
@@ -147,6 +147,33 @@ test('a burst of progress reaches the window once per interval, but every new pa
     sent.map(event => (event.type === 'progress' ? `part ${event.progress.part}` : event.type)),
     ['part 0', 'part 1', 'processing'],
   )
+})
+
+test('the sign-in browser from the settings reaches both the probe and the download', async () => {
+  let probedWith: string | undefined
+  const {handlers, log} = setup(
+    {
+      probe: async (_ytdlp, _url, _signal, cookies) => {
+        probedWith = cookies
+        return {info: {title: 'A video'}, infoJsonPath: 'C:/tmp/info.json'}
+      },
+    },
+    'firefox',
+  )
+  const {probeId} = await probed(handlers)
+  await handlers.download('d1', probeId, 0, noSend)
+  assert.equal(probedWith, 'firefox')
+  assert.equal(log.downloads[0]?.cookiesFromBrowser, 'firefox')
+})
+
+test('a bot check points at the sign-in setting, but only while it is off', async () => {
+  const botCheck = {probe: async () => Promise.reject(new Error(BOT_CHECK_MESSAGE))}
+  const off = setup(botCheck)
+  await off.handlers.ensure('e1', noSend)
+  await assert.rejects(off.handlers.probe('p1', LINK), /Settings → YouTube sign-in/)
+  const on = setup(botCheck, 'firefox')
+  await on.handlers.ensure('e1', noSend)
+  await assert.rejects(on.handlers.probe('p1', LINK), error => (error as Error).message === BOT_CHECK_MESSAGE)
 })
 
 test('only a file this app downloaded may be shown in Explorer', async () => {

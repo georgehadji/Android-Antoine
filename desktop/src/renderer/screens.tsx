@@ -5,7 +5,7 @@ import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.
 import type {Platform} from '../../../src/lib/platforms.js'
 import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
-import type {SettingsReply, Theme} from '../main/settings.js'
+import type {Browser, SettingsReply, Theme} from '../main/settings.js'
 import {Icon} from './icons.js'
 import {fileName, folderOf, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
 
@@ -13,6 +13,17 @@ type DownloadingPhase = Extract<Phase, {name: 'downloading'}>
 
 // main's THEMES lives in a Node module, so the window keeps its own copy of the three names
 const THEMES: Theme[] = ['system', 'light', 'dark']
+// likewise main's BROWSERS; main checks whatever the window sends against its own list
+const BROWSER_NAMES: Record<Browser, string> = {
+  firefox: 'Firefox',
+  chrome: 'Chrome',
+  edge: 'Edge',
+  brave: 'Brave',
+  opera: 'Opera',
+  vivaldi: 'Vivaldi',
+}
+const BROWSERS = Object.keys(BROWSER_NAMES) as Browser[]
+const isBrowser = (value: string): value is Browser => value in BROWSER_NAMES
 
 export function InputScreen(props: {
   value: string
@@ -356,6 +367,7 @@ export function SettingsSheet(props: {
   version: string
   onPickFolder: () => void
   onTheme: (theme: Theme) => void
+  onCookiesFrom: (browser: Browser | null) => void
 }) {
   const {open, onClose, settings} = props
   const ref = useRef<HTMLDialogElement>(null)
@@ -402,6 +414,31 @@ export function SettingsSheet(props: {
             ))}
           </div>
         </div>
+        <div className="setting">
+          <div className="setting-text">
+            <label className="s-label" htmlFor="sign-in">
+              YouTube sign-in
+            </label>
+            <p className="path" id="sign-in-help">
+              When YouTube asks to confirm you’re not a bot, use your login from this browser. Firefox works best; Chrome
+              and Edge often lock their cookies away.
+            </p>
+          </div>
+          <select
+            id="sign-in"
+            className="pill small select"
+            aria-describedby="sign-in-help"
+            value={settings?.cookiesFrom ?? ''}
+            onChange={event => props.onCookiesFrom(isBrowser(event.target.value) ? event.target.value : null)}
+          >
+            <option value="">Off</option>
+            {BROWSERS.map(browser => (
+              <option key={browser} value={browser}>
+                {BROWSER_NAMES[browser]}
+              </option>
+            ))}
+          </select>
+        </div>
         <details className="about">
           <summary>About Antoine and licences</summary>
           <p>Antoine {props.version}, MIT licence.</p>
@@ -418,7 +455,7 @@ export function SettingsSheet(props: {
             <a href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">
               ffmpeg.org
             </a>
-            ). Type is Inter (SIL Open Font Licence); icons are Lucide (ISC).
+            ).
           </p>
         </details>
       </div>

@@ -4,9 +4,11 @@ import path from 'node:path'
 import test from 'node:test'
 import {
   BEST_CHOICE,
+  BOT_CHECK_MESSAGE,
   buildChoices,
   cleanYtDlpError,
   downloadArgs,
+  isBotCheck,
   isExpiredLinkError,
   newParseState,
   parseDownloadLine,
@@ -109,6 +111,22 @@ test('parseDownloadLine tracks the run phase so silence limits fit what yt-dlp i
   assert.equal(state.phase, 'downloading')
   assert.deepEqual(parseDownloadLine(state, '[Merger] Merging formats into "/tmp/a.mp4"'), {kind: 'processing'})
   assert.equal(state.phase, 'processing')
+})
+
+test('cleanYtDlpError puts YouTube’s bot check in plain words, without yt-dlp’s flags', () => {
+  const stderr =
+    'ERROR: [youtube] abc: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication.'
+  assert.equal(cleanYtDlpError(stderr), BOT_CHECK_MESSAGE)
+  assert.equal(isBotCheck(new Error(cleanYtDlpError(stderr))), true)
+  assert.equal(isBotCheck(new Error('Video unavailable')), false)
+})
+
+test('the sign-in browser goes to yt-dlp as --cookies-from-browser, and nothing is added without one', () => {
+  const opts = {ytdlp: 'yt-dlp', url: 'https://youtu.be/abc', choice: BEST_CHOICE, outDir: os.tmpdir()}
+  const args = downloadArgs({...opts, cookiesFromBrowser: 'firefox'})
+  const at = args.indexOf('--cookies-from-browser')
+  assert.deepEqual(args.slice(at, at + 2), ['--cookies-from-browser', 'firefox'])
+  assert.equal(downloadArgs(opts).includes('--cookies-from-browser'), false)
 })
 
 test('cleanYtDlpError drops terminal escape sequences from website-supplied text', () => {

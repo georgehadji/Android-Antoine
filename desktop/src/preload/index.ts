@@ -1,7 +1,7 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from '../main/channels.js'
 import type {ProbeReply, RunEvent} from '../main/ipc.js'
-import type {SettingsReply, Theme} from '../main/settings.js'
+import type {Browser, SettingsReply, Theme} from '../main/settings.js'
 
 type Reply<T> = {ok: true; value: T} | {ok: false; message: string}
 
@@ -36,6 +36,8 @@ const api = {
   remember: (url: string) => call<string[]>(INVOKE.remember, url),
   settings: () => call<SettingsReply>(INVOKE.settings),
   setTheme: (theme: Theme) => call<SettingsReply>(INVOKE.setTheme, theme),
+  /** null turns the sign-in off. */
+  setCookiesFrom: (browser: Browser | null) => call<SettingsReply>(INVOKE.setCookiesFrom, browser),
   pickFolder: () => call<SettingsReply>(INVOKE.pickFolder),
   clipboardLink: () => call<string | undefined>(INVOKE.clipboardLink),
   copy: (text: string) => send(SEND.copy, text),

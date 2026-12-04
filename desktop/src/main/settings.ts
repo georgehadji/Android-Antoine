@@ -5,19 +5,25 @@ import path from 'node:path'
 export const THEMES = ['system', 'light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
 
-/** What is kept on disk. `outDir` unset means the system Downloads folder. */
-export type Settings = {theme: Theme; outDir?: string}
+/** Browsers yt-dlp can read cookies from on Windows; the name goes to yt-dlp as is. */
+export const BROWSERS = ['firefox', 'chrome', 'edge', 'brave', 'opera', 'vivaldi'] as const
+export type Browser = (typeof BROWSERS)[number]
+
+/** What is kept on disk. `outDir` unset means the system Downloads folder; `cookiesFrom` unset means no sign-in. */
+export type Settings = {theme: Theme; outDir?: string; cookiesFrom?: Browser}
 
 /** What the window sees: the folder for display, never a value it can write back. */
-export type SettingsReply = {theme: Theme; folder: string; folderName: string}
+export type SettingsReply = {theme: Theme; folder: string; folderName: string; cookiesFrom?: Browser}
 
 export const isTheme = (value: unknown): value is Theme => THEMES.includes(value as Theme)
+export const isBrowser = (value: unknown): value is Browser => BROWSERS.includes(value as Browser)
 
 /** Settings read from disk, keeping only values that are still valid. */
 export function parseSettings(raw: unknown): Settings {
   const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
   const outDir = typeof value.outDir === 'string' && path.isAbsolute(value.outDir) ? value.outDir : undefined
-  return {theme: isTheme(value.theme) ? value.theme : 'system', ...(outDir ? {outDir} : {})}
+  const cookiesFrom = isBrowser(value.cookiesFrom) ? value.cookiesFrom : undefined
+  return {theme: isTheme(value.theme) ? value.theme : 'system', ...(outDir ? {outDir} : {}), ...(cookiesFrom ? {cookiesFrom} : {})}
 }
 
 export function loadSettings(file: string): Settings {

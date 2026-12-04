@@ -11,6 +11,9 @@ test('parseSettings keeps valid values and drops the rest', () => {
   assert.deepEqual(parseSettings({theme: 'purple', outDir: 'relative/dir'}), {theme: 'system'})
   assert.deepEqual(parseSettings(null), {theme: 'system'})
   assert.deepEqual(parseSettings('nonsense'), {theme: 'system'})
+  // the browser name becomes a yt-dlp argument, so only a known one survives
+  assert.deepEqual(parseSettings({cookiesFrom: 'firefox'}), {theme: 'system', cookiesFrom: 'firefox'})
+  assert.deepEqual(parseSettings({cookiesFrom: '--exec=calc'}), {theme: 'system'})
 })
 
 test('settings survive a save and load, and a missing file gives the defaults', () => {

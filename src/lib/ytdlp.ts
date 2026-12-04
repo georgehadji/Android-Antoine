@@ -78,11 +78,15 @@ function spawnYtDlp(ytdlp: string, args: string[], signal?: AbortSignal): ChildP
   return child
 }
 
-export async function probe(ytdlp: string, url: string, signal?: AbortSignal): Promise<ProbeResult> {
+/** yt-dlp's `--cookies-from-browser`: sign in to sites with the user's own browser session. */
+const cookieArgs = (browser?: string) => (browser ? ['--cookies-from-browser', browser] : [])
+
+export async function probe(ytdlp: string, url: string, signal?: AbortSignal, cookiesFromBrowser?: string): Promise<ProbeResult> {
   void sweepStaleInfoFiles()
   const limit = withTimeout(PROBE_TIMEOUT_MS, signal)
   const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawnYtDlp(ytdlp, ['-J', '--no-playlist', '--flat-playlist', '--no-warnings', url], limit.signal)
+    const args = ['-J', '--no-playlist', '--flat-playlist', '--no-warnings', ...cookieArgs(cookiesFromBrowser), url]
+    const child = spawnYtDlp(ytdlp, args, limit.signal)
     let out = ''
     let stderr = ''
     child.stdout!.on('data', (chunk: string) => (out += chunk))
@@ -315,6 +319,8 @@ export type DownloadOptions = {
   playlist?: boolean
   /** Test seam: replaces the 90 s silence limit of the downloading phase. */
   silenceLimitMs?: number
+  /** Sign in with this browser's cookies (yt-dlp's --cookies-from-browser). */
+  cookiesFromBrowser?: string
 }
 
 export function downloadArgs(opts: DownloadOptions): string[] {
@@ -338,6 +344,7 @@ export function downloadArgs(opts: DownloadOptions): string[] {
     path.join(opts.outDir.replaceAll('%', '%%'), OUTPUT_TEMPLATE),
   ]
   if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
+  args.push(...cookieArgs(opts.cookiesFromBrowser))
   return args
 }
 
@@ -445,12 +452,20 @@ function toNumber(value: string | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
+/** YouTube's "Sign in to confirm you're not a bot", in words that don't point at yt-dlp's command-line flags. */
+export const BOT_CHECK_MESSAGE =
+  'YouTube is asking this network to prove it isn’t a bot, so it won’t hand over videos for now. Try again later or from another network.'
+
+export const isBotCheck = (error: unknown) => error instanceof Error && error.message.startsWith(BOT_CHECK_MESSAGE)
+
 export function cleanYtDlpError(stderr: string): string {
   const lines = stderr
     .split('\n')
     .map(l => l.trim())
     .filter(l => l.startsWith('ERROR:'))
   const last = lines.at(-1)
+  // the apostrophe arrives curly or mangled depending on the console code page
+  if (last && /Sign in to confirm you.{1,3}re not a bot/.test(last)) return BOT_CHECK_MESSAGE
   // the text can carry website-supplied escape sequences; scripted mode prints it raw
   return last ? stripControlChars(last.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '')) : ''
 }

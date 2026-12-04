@@ -870,6 +870,11 @@ dialog.sheet:not([open])::backdrop {
     inset 0 0 0 0.5px var(--hairline);
   font-weight: 600;
 }
+select.pill {
+  padding: 0 10px;
+  font-family: inherit;
+  font-weight: 520;
+}
 .about {
   margin-top: 6px;
   font-size: 13px;

@@ -13,6 +13,7 @@ export const INVOKE = {
   remember: 'antoine:remember',
   settings: 'antoine:settings',
   setTheme: 'antoine:set-theme',
+  setCookiesFrom: 'antoine:set-cookies-from',
   pickFolder: 'antoine:pick-folder',
   clipboardLink: 'antoine:clipboard-link',
 } as const

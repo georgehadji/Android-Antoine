@@ -20,13 +20,13 @@ import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from './channels.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
-import {hasMica, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
+import {hasMica, isBrowser, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json')
 let settings = loadSettings(SETTINGS_FILE)
 const outDir = () => settings.outDir ?? app.getPath('downloads')
-const handlers = createHandlers({...nodeEngine, outDir})
+const handlers = createHandlers({...nodeEngine, outDir, cookiesFrom: () => settings.cookiesFrom})
 const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
 let toast: Notification | undefined // held, or it can be collected before it is clicked
@@ -84,7 +84,7 @@ function listen(channel: SendChannel, work: (...args: unknown[]) => void) {
 
 function settingsReply(): SettingsReply {
   const folder = outDir()
-  return {theme: settings.theme, folder, folderName: path.basename(folder) || folder}
+  return {theme: settings.theme, folder, folderName: path.basename(folder) || folder, cookiesFrom: settings.cookiesFrom}
 }
 
 function updateSettings(next: Settings): SettingsReply {
@@ -148,6 +148,12 @@ function registerIpc() {
   handle(INVOKE.setTheme, (_event, theme) => {
     if (!isTheme(theme)) throw new Error('Bad request.')
     return updateSettings({...settings, theme})
+  })
+  // the name becomes a yt-dlp argument, so only a known browser (or null: off) is taken
+  handle(INVOKE.setCookiesFrom, (_event, browser) => {
+    if (browser !== null && !isBrowser(browser)) throw new Error('Bad request.')
+    const {cookiesFrom: _off, ...rest} = settings
+    return updateSettings(browser ? {...rest, cookiesFrom: browser} : rest)
   })
   handle(INVOKE.pickFolder, async () => {
     const {canceled, filePaths} = await dialog.showOpenDialog(win!, {defaultPath: outDir(), properties: ['openDirectory', 'createDirectory']})

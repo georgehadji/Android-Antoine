@@ -9,7 +9,7 @@ const LIMIT = 50
 
 function readList(file: string): string[] | undefined {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) // Notepad may save a BOM
     return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : []
   } catch {
     return undefined

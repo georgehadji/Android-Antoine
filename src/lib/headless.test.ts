@@ -59,3 +59,9 @@ test('formatProgress shows percent and speed, and degrades without a total', () 
   assert.match(formatProgress(p), /^25%  /)
   assert.equal(formatProgress({downloadedBytes: 5, part: 0, totalParts: 1}), '')
 })
+
+test('formatProgress never shows more than 100%, even when yt-dlp underestimated the size', () => {
+  assert.equal(formatProgress({downloadedBytes: 150, totalBytes: 100, part: 0, totalParts: 1}), '100%')
+  assert.equal(formatProgress({downloadedBytes: 100, totalBytes: 100, part: 0, totalParts: 1}), '100%')
+  assert.equal(formatProgress({downloadedBytes: 0, totalBytes: 100, part: 0, totalParts: 1}), '0%')
+})

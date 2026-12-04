@@ -21,7 +21,7 @@ export type HeadlessReport = {
 
 /** One short line for a terminal's status row, e.g. `42%  1.3 MiB/s`. */
 export function formatProgress(progress: DownloadProgress): string {
-  const percent = progress.totalBytes ? `${Math.floor((progress.downloadedBytes / progress.totalBytes) * 100)}%` : ''
+  const percent = progress.totalBytes ? `${Math.floor(Math.min(1, progress.downloadedBytes / progress.totalBytes) * 100)}%` : ''
   const speed = progress.speed ? formatSpeed(progress.speed) : ''
   return [percent, speed].filter(Boolean).join('  ')
 }

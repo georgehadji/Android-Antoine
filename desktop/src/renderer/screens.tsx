@@ -84,7 +84,12 @@ export function InputScreen(props: {
         <span className="grow" />
         {/* only offered here, between downloads, so a restart never cuts one off */}
         {props.updateVersion && (
-          <button className="pill accent small" title={`Antoine ${props.updateVersion} is ready`} onClick={() => window.antoine.restartToUpdate()}>
+          <button
+            className="pill accent small"
+            aria-label={`Restart to update to Antoine ${props.updateVersion}`}
+            title={`Antoine ${props.updateVersion} is ready`}
+            onClick={() => window.antoine.restartToUpdate()}
+          >
             Restart to update
           </button>
         )}

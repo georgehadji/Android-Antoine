@@ -31,20 +31,27 @@ let win: BrowserWindow | undefined
 let toast: Notification | undefined // held, or it can be collected before it is clicked
 let updateReady: string | undefined // the version waiting to be installed
 
+const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000 // the app may stay open for days
+
 /**
- * App updates come from GitHub Releases: checked on launch, downloaded in the
- * background, offered in the window as "Restart to update", and otherwise
- * installed on the next quit. yt-dlp updates itself separately.
+ * App updates come from GitHub Releases: checked on launch and every few hours,
+ * downloaded in the background, and installed only when the user clicks
+ * "Restart to update". The builds are unsigned, so nothing verifies who published
+ * an update; it never installs without that click. yt-dlp updates itself separately.
  */
 function checkForAppUpdate() {
   if (!app.isPackaged) return
   const {autoUpdater} = electronUpdater
+  autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.on('update-downloaded', ({version}) => {
     updateReady = version
     win?.webContents.send('antoine:update-ready', version)
   })
   autoUpdater.on('error', error => console.error('update check failed:', error.message))
-  void autoUpdater.checkForUpdates().catch(() => {}) // offline or no release yet: try again next launch
+  // offline or no release yet: the next check tries again
+  const check = () => void autoUpdater.checkForUpdates().catch(() => {})
+  check()
+  setInterval(check, UPDATE_CHECK_INTERVAL)
 }
 
 const urlArgument = (argv: string[]) => argv.find(arg => isProbablyUrl(arg))

@@ -77,7 +77,6 @@ function createWindow() {
   })
   win.webContents.on('will-navigate', event => event.preventDefault())
   win.on('closed', () => {
-    handlers.abortAll()
     win = undefined
   })
 
@@ -97,6 +96,14 @@ if (!app.requestSingleInstanceLock()) {
     if (url) win.webContents.send('yoinks:open-url', url)
   })
   app.on('window-all-closed', () => app.quit())
+  // stop yt-dlp, remove its partial files and release info files before the process exits
+  let cleanedUp = false
+  app.on('before-quit', event => {
+    if (cleanedUp) return
+    event.preventDefault()
+    cleanedUp = true
+    void handlers.abortAll().finally(() => app.quit())
+  })
   void app.whenReady().then(() => {
     app.setAppUserModelId('com.yoinks.app')
     registerIpc()

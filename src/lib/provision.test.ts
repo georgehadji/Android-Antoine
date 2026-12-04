@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {checksumFor, downloadStatus, isOutdated, outOfAsar} from './provision.js'
+import {checksumFor, downloadStatus, isOutdated, outOfAsar, predatesJsRuntimes} from './provision.js'
+
+test('predatesJsRuntimes is true only for a readable release before 2025.11.12', () => {
+  assert.equal(predatesJsRuntimes('2025.11.11'), true)
+  assert.equal(predatesJsRuntimes('2025.06.30\n'), true)
+  assert.equal(predatesJsRuntimes('2025.11.12'), false)
+  assert.equal(predatesJsRuntimes('2026.11.23.123456'), false)
+  assert.equal(predatesJsRuntimes('my-own-build'), false)
+})
 
 test('outOfAsar points into app.asar.unpacked, and leaves every other path alone', () => {
   assert.equal(

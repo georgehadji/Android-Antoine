@@ -25,13 +25,13 @@ const realSpawn = cp.spawn
 cp.spawn = ((cmd: string, args: string[], opts: never) =>
   cmd === 'taskkill' ? realSpawn(cmd, args, opts) : realSpawn(process.execPath, [fake, ...args], opts)) as typeof cp.spawn
 syncBuiltinESMExports()
-const {downloadWithRefresh} = await import('./ytdlp.js')
+const {downloadWithRefresh, skipJsRuntimes} = await import('./ytdlp.js')
 
-const run = async (failWith: string, handlers: {onRefresh?: () => void} = {}) => {
+const run = async (failWith: string, handlers: {onRefresh?: () => void} = {}, ytdlp = 'unused') => {
   fs.rmSync(log, {force: true})
   process.env.FAIL_WITH = failWith
   const result = await downloadWithRefresh(
-    {ytdlp: 'unused', url: 'https://example.test/v', choice: {args: []} as never, outDir: dir, infoJsonPath: path.join(dir, 'info.json')},
+    {ytdlp, url: 'https://example.test/v', choice: {args: []} as never, outDir: dir, infoJsonPath: path.join(dir, 'info.json')},
     {onProgress() {}, onProcessing() {}, ...handlers},
   ).catch(error => error as Error)
   const calls: string[][] = fs
@@ -60,6 +60,12 @@ test('every yt-dlp run is given this Node as its JavaScript runtime, for YouTube
     assert.ok(at >= 0)
     assert.equal(args[at + 1], `node:${process.execPath}`)
   }
+})
+
+test('a yt-dlp too old for --js-runtimes is run without it', async () => {
+  skipJsRuntimes('old-yt-dlp')
+  const {calls} = await run('ERROR: unable to download video data: HTTP Error 404: Not Found', {}, 'old-yt-dlp')
+  assert.ok(!calls[0]!.includes('--js-runtimes'))
 })
 
 test('any other failure is reported as it is, without a retry', async () => {

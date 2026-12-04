@@ -3,6 +3,10 @@ import {App} from './App.js'
 import {loadHistoryFromMain} from './engine.js'
 import './style.css'
 
-const [initialUrl] = await Promise.all([window.yoinks.initialUrl(), loadHistoryFromMain()])
+// neither is worth a blank window: without them the app starts empty
+const [initialUrl] = await Promise.all([
+  window.yoinks.initialUrl().catch(() => undefined),
+  loadHistoryFromMain().catch(() => {}),
+])
 
 createRoot(document.getElementById('root')!).render(<App initialUrl={initialUrl} />)

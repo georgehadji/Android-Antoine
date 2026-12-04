@@ -8,6 +8,7 @@ import {Readable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 import {TRUSTED_KEYS, verifyDetachedSignature} from './release-signature.js'
 import {withTimeout} from './timeout.js'
+import {skipJsRuntimes} from './ytdlp.js'
 
 // env override exists so tests can install into a temp dir instead of the real home
 const YOINKS_DIR = process.env.YOINKS_BIN_DIR ?? path.join(os.homedir(), '.yoinks', 'bin')
@@ -59,8 +60,18 @@ const SYSTEM_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000
 
 /** yt-dlp versions are release dates (2026.10.26, nightlies add .123456). Unreadable → not outdated, so a user's own build is kept. */
 export function isOutdated(version: string, now = Date.now()): boolean {
+  const date = releaseDate(version)
+  return date !== undefined && now - date > SYSTEM_MAX_AGE_MS
+}
+
+/** yt-dlp learned --js-runtimes in 2025.11.12. Unreadable → assume a recent build, like isOutdated. */
+export function predatesJsRuntimes(version: string): boolean {
+  return (releaseDate(version) ?? Infinity) < Date.UTC(2025, 10, 12)
+}
+
+function releaseDate(version: string): number | undefined {
   const date = /^(\d{4})\.(\d{1,2})\.(\d{1,2})/.exec(version.trim())
-  return date ? now - Date.UTC(+date[1]!, +date[2]! - 1, +date[3]!) > SYSTEM_MAX_AGE_MS : false
+  return date ? Date.UTC(+date[1]!, +date[2]! - 1, +date[3]!) : undefined
 }
 
 /**
@@ -75,6 +86,7 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
   } catch (error) {
     if (systemVersion === undefined || signal?.aborted) throw error
     onStatus(`using your yt-dlp ${systemVersion.trim()} — it's old, so some sites may fail`)
+    if (predatesJsRuntimes(systemVersion)) skipJsRuntimes('yt-dlp')
     return 'yt-dlp'
   }
 }

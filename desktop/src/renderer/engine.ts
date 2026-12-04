@@ -17,6 +17,8 @@ export async function loadHistoryFromMain() {
 
 /** Runs `work` under a fresh id; aborting the flow's signal cancels it in main. */
 function cancellable<T>(signal: AbortSignal | undefined, work: (id: string) => Promise<T>): Promise<T> {
+  // an 'abort' that already happened fires no event, so never start that run in main
+  if (signal?.aborted) return Promise.reject(new Error('Cancelled.'))
   const id = crypto.randomUUID()
   const cancel = () => window.yoinks.cancel(id)
   signal?.addEventListener('abort', cancel, {once: true})

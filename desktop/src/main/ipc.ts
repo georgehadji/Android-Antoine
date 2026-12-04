@@ -38,7 +38,7 @@ function url(value: unknown): string {
  */
 export function createHandlers(deps: Deps) {
   let ytdlp: string | undefined
-  const runs = new Map<string, AbortController>()
+  const runs = new Map<string, {controller: AbortController; done: Promise<unknown>}>()
   const probes = new Map<string, {url: string; infoJsonPath: string; choices: DownloadChoice[]}>()
   const saved = new Set<string>()
 
@@ -46,12 +46,20 @@ export function createHandlers(deps: Deps) {
     const key = runId(id)
     if (runs.has(key)) throw new Error('Bad request.')
     const controller = new AbortController()
-    runs.set(key, controller)
+    const done = work(controller.signal)
+    runs.set(key, {controller, done})
     try {
-      return await work(controller.signal)
+      return await done
     } finally {
       runs.delete(key)
     }
+  }
+
+  function discardProbe(probeId: string) {
+    const probe = probes.get(probeId)
+    if (!probe) return
+    probes.delete(probeId)
+    void deps.discardInfoJson(probe.infoJsonPath)
   }
 
   return {
@@ -104,14 +112,11 @@ export function createHandlers(deps: Deps) {
     },
 
     cancel: (id: unknown) => {
-      if (typeof id === 'string') runs.get(id)?.abort()
+      if (typeof id === 'string') runs.get(id)?.controller.abort()
     },
 
     discard: (probeId: unknown) => {
-      const probe = typeof probeId === 'string' ? probes.get(probeId) : undefined
-      if (!probe) return
-      probes.delete(probeId as string)
-      void deps.discardInfoJson(probe.infoJsonPath)
+      if (typeof probeId === 'string') discardProbe(probeId)
     },
 
     history: () => deps.loadHistory(),
@@ -121,9 +126,18 @@ export function createHandlers(deps: Deps) {
     /** Only files this app downloaded may be shown in Explorer. */
     wasSaved: (file: unknown): file is string => typeof file === 'string' && saved.has(file),
 
-    /** The window closed: stop yt-dlp so it does not keep running with no UI. */
-    abortAll: () => {
-      for (const controller of runs.values()) controller.abort()
+    busy: () => runs.size > 0,
+
+    /**
+     * The window closed: stop yt-dlp so it does not keep running with no UI, and
+     * release every probe's info file. Settles once the runs have cleaned up
+     * their partial files, or after `capMs`, so quitting can wait for it.
+     */
+    abortAll: (capMs = 5_000): Promise<void> => {
+      for (const {controller} of runs.values()) controller.abort()
+      for (const probeId of [...probes.keys()]) discardProbe(probeId)
+      const settled = Promise.allSettled([...runs.values()].map(run => run.done))
+      return Promise.race([settled, new Promise(resolve => setTimeout(resolve, capMs).unref())]).then(() => {})
     },
   }
 }

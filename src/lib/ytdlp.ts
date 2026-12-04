@@ -47,6 +47,12 @@ export type ProbeResult = {
  */
 const JS_RUNTIME_ARGS = ['--js-runtimes', `node:${process.execPath}`]
 const CHILD_ENV = process.versions.electron ? {...process.env, ELECTRON_RUN_AS_NODE: '1'} : undefined
+const binariesWithoutJsRuntimes = new Set<string>()
+
+/** For a yt-dlp older than 2025.11.12: it rejects --js-runtimes as an unknown option and would fail every run. */
+export function skipJsRuntimes(ytdlp: string) {
+  binariesWithoutJsRuntimes.add(ytdlp)
+}
 
 /**
  * Every yt-dlp process goes through here so its output is decoded the same
@@ -55,7 +61,8 @@ const CHILD_ENV = process.versions.electron ? {...process.env, ELECTRON_RUN_AS_N
  */
 function spawnYtDlp(ytdlp: string, args: string[], signal?: AbortSignal): ChildProcess {
   debug(`spawn ${ytdlp} ${args.join(' ')}`)
-  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...JS_RUNTIME_ARGS, ...args], {signal, windowsHide: true, env: CHILD_ENV}) // windowsHide: a GUI parent would otherwise flash a console window
+  const runtime = binariesWithoutJsRuntimes.has(ytdlp) ? [] : JS_RUNTIME_ARGS
+  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...runtime, ...args], {signal, windowsHide: true, env: CHILD_ENV}) // windowsHide: a GUI parent would otherwise flash a console window
   child.stdout?.setEncoding('utf8')
   child.stderr?.setEncoding('utf8')
   if (process.platform === 'win32' && child.pid) {
@@ -372,6 +379,8 @@ export function download(opts: DownloadOptions, handlers: DownloadHandlers, sign
       stderr += chunk
     })
     child.on('error', error => {
+      // a cancel of a running yt-dlp reports here first; 'close' follows and settles once partials are removed
+      if (signal?.aborted && child.pid !== undefined) return
       clearInterval(watchdog)
       activeChildren.delete(child)
       // spawn's abort signal reports as an AbortError; say what actually happened
@@ -384,8 +393,10 @@ export function download(opts: DownloadOptions, handlers: DownloadHandlers, sign
       if (signal?.aborted) {
         // cancelled on purpose — don't leave half-written files behind
         // a playlist run has finished videos among its destinations — those stay
-        void removePartials(state.destinations.filter(file => !state.filepaths.includes(file)))
-        reject(new Error('Download cancelled.'))
+        // settle only once they are gone, so a caller that quits right after leaves nothing behind
+        void removePartials(state.destinations.filter(file => !state.filepaths.includes(file))).then(() =>
+          reject(new Error('Download cancelled.')),
+        )
         return
       }
       if (stalledAfterMs) {

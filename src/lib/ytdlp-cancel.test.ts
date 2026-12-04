@@ -44,11 +44,8 @@ async function cancelMidDownload(mode: 'playlist' | 'single') {
   while (!fs.existsSync(partial + '.part')) await new Promise(r => setTimeout(r, 25))
   await new Promise(r => setTimeout(r, 200)) // let the parent read the child's last stdout lines first
   controller.abort()
+  // the cancel settles only after cleanup, so an app that quits right away leaves no partials
   await settled
-  // cleanup runs once the process is really gone (taskkill takes a moment) and is fire-and-forget
-  for (let waited = 0; fs.existsSync(partial + '.part') && waited < 3000; waited += 50) {
-    await new Promise(r => setTimeout(r, 50))
-  }
 }
 
 test('cancelling a playlist run removes the unfinished video but keeps the finished ones', async () => {

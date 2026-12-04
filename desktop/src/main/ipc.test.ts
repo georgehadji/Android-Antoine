@@ -99,6 +99,36 @@ test('cancel aborts the run it names, and a discarded probe can no longer be dow
   await assert.rejects(handlers.download('d2', probeId, 0, noSend), /Bad request/)
 })
 
+test('abortAll stops every run, waits for it to clean up, and releases every info file', async () => {
+  let cleanedUp = false
+  const {handlers, log} = setup({
+    downloadWithRefresh: (_opts, _handlers, signal) =>
+      new Promise((_resolve, reject) => {
+        // like the real download: settles only after its partial files are removed
+        signal?.addEventListener('abort', () => setTimeout(() => ((cleanedUp = true), reject(new Error('Download cancelled.'))), 30))
+      }),
+  })
+  const {probeId} = await probed(handlers)
+  const run = handlers.download('d1', probeId, 0, noSend).catch(() => {})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(handlers.busy(), true)
+  await handlers.abortAll()
+  assert.equal(cleanedUp, true)
+  assert.deepEqual(log.discarded, ['C:/tmp/info.json'])
+  await run
+  assert.equal(handlers.busy(), false)
+})
+
+test('abortAll gives up waiting after its cap', async () => {
+  const {handlers} = setup({downloadWithRefresh: () => new Promise(() => {})})
+  const {probeId} = await probed(handlers)
+  void handlers.download('d1', probeId, 0, noSend)
+  await new Promise(resolve => setImmediate(resolve))
+  const keepAlive = setInterval(() => {}, 1000) // the cap's timer is unref'd, as it must not hold the app open
+  await handlers.abortAll(20) // resolves even though the run never settles
+  clearInterval(keepAlive)
+})
+
 test('only a file this app downloaded may be shown in Explorer', async () => {
   const {handlers} = setup()
   const {probeId} = await probed(handlers)

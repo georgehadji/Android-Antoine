@@ -1,0 +1,43 @@
+/* Phase 2 is a plain, working UI; the design comes in Phase 3. */
+:root {
+  color-scheme: light dark;
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: transparent; /* lets the window's Mica show through */
+}
+
+/* the title bar is hidden, so this strip is what moves the window */
+.titlebar {
+  height: 36px;
+  -webkit-app-region: drag;
+}
+
+main {
+  padding: 8px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+}
+
+input {
+  flex: 1;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+
+progress {
+  width: 100%;
+}

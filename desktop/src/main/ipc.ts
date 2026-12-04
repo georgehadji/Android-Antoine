@@ -1,0 +1,131 @@
+import {randomUUID} from 'node:crypto'
+import {isProbablyUrl} from '../../../src/lib/platforms.js'
+import type {Engine} from '../../../src/lib/use-yoink-flow.js'
+import type {DownloadChoice, DownloadProgress, VideoInfo} from '../../../src/lib/ytdlp.js'
+
+/** Pushed to the window while a run is going. */
+export type RunEvent =
+  | {type: 'status'; message: string}
+  | {type: 'progress'; progress: DownloadProgress}
+  | {type: 'processing'}
+  | {type: 'refresh'}
+
+export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadChoice[]}
+
+type Deps = Engine & {outDir: () => string}
+type Send = (event: RunEvent) => void
+
+const MAX_URL_LENGTH = 4096
+
+function runId(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 64) throw new Error('Bad request.')
+  return value
+}
+
+function url(value: unknown): string {
+  // only an http(s) link reaches yt-dlp, so nothing the window sends can turn into a yt-dlp option
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH || !isProbablyUrl(value)) {
+    throw new Error('That doesn’t look like a link — paste a full url.')
+  }
+  return value.trim()
+}
+
+/**
+ * What the window may ask the main process to do. The window is the less-trusted
+ * side, so it never hands over anything that gets executed or written: no yt-dlp
+ * path, no format arguments, no folder, no temp-file path. It names a probe by an
+ * id and a format by its index, and everything else stays here.
+ */
+export function createHandlers(deps: Deps) {
+  let ytdlp: string | undefined
+  const runs = new Map<string, AbortController>()
+  const probes = new Map<string, {url: string; infoJsonPath: string; choices: DownloadChoice[]}>()
+  const saved = new Set<string>()
+
+  async function track<T>(id: unknown, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const key = runId(id)
+    if (runs.has(key)) throw new Error('Bad request.')
+    const controller = new AbortController()
+    runs.set(key, controller)
+    try {
+      return await work(controller.signal)
+    } finally {
+      runs.delete(key)
+    }
+  }
+
+  return {
+    ensure: (id: unknown, send: Send) =>
+      track(id, async signal => {
+        ytdlp = await deps.ensureYtDlp(message => send({type: 'status', message}), signal)
+      }),
+
+    probe: (id: unknown, link: unknown): Promise<ProbeReply> => {
+      const target = url(link)
+      return track(id, async signal => {
+        if (!ytdlp) throw new Error('yt-dlp is not ready yet.')
+        const {info, infoJsonPath} = await deps.probe(ytdlp, target, signal)
+        if (signal.aborted) {
+          void deps.discardInfoJson(infoJsonPath)
+          throw new Error('Cancelled.')
+        }
+        const probeId = randomUUID()
+        const choices = deps.buildChoices(info)
+        probes.set(probeId, {url: target, infoJsonPath, choices})
+        return {probeId, info, choices}
+      })
+    },
+
+    download: (id: unknown, probeId: unknown, choiceIndex: unknown, send: Send): Promise<string> => {
+      const probe = typeof probeId === 'string' ? probes.get(probeId) : undefined
+      const choice = probe && typeof choiceIndex === 'number' && Number.isInteger(choiceIndex) ? probe.choices[choiceIndex] : undefined
+      if (!probe || !choice || !ytdlp) return Promise.reject(new Error('Bad request.'))
+      const binary = ytdlp
+      return track(id, async signal => {
+        const filepath = await deps.downloadWithRefresh(
+          {
+            ytdlp: binary,
+            ffmpegLocation: await deps.findFfmpeg(),
+            url: probe.url,
+            choice,
+            outDir: deps.outDir(),
+            infoJsonPath: probe.infoJsonPath,
+          },
+          {
+            onProgress: progress => send({type: 'progress', progress}),
+            onProcessing: () => send({type: 'processing'}),
+            onRefresh: () => send({type: 'refresh'}),
+          },
+          signal,
+        )
+        saved.add(filepath)
+        return filepath
+      })
+    },
+
+    cancel: (id: unknown) => {
+      if (typeof id === 'string') runs.get(id)?.abort()
+    },
+
+    discard: (probeId: unknown) => {
+      const probe = typeof probeId === 'string' ? probes.get(probeId) : undefined
+      if (!probe) return
+      probes.delete(probeId as string)
+      void deps.discardInfoJson(probe.infoJsonPath)
+    },
+
+    history: () => deps.loadHistory(),
+
+    remember: (link: unknown) => deps.addToHistory(url(link)),
+
+    /** Only files this app downloaded may be shown in Explorer. */
+    wasSaved: (file: unknown): file is string => typeof file === 'string' && saved.has(file),
+
+    /** The window closed: stop yt-dlp so it does not keep running with no UI. */
+    abortAll: () => {
+      for (const controller of runs.values()) controller.abort()
+    },
+  }
+}
+
+export type Handlers = ReturnType<typeof createHandlers>

@@ -1,0 +1,65 @@
+import type {Engine} from '../../../src/lib/use-yoink-flow.js'
+import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
+
+/**
+ * The flow's Engine, backed by the main process. The flow's own values are
+ * stand-ins here: its "yt-dlp path" and "info file" are opaque tokens (the
+ * real ones stay in main), and it names a format by its place in the list.
+ */
+const choicesByInfo = new WeakMap<VideoInfo, DownloadChoice[]>()
+const choicesByProbe = new Map<string, DownloadChoice[]>()
+let history: string[] = []
+
+/** The flow reads history synchronously on mount, so fetch it before rendering. */
+export async function loadHistoryFromMain() {
+  history = await window.yoinks.history()
+}
+
+/** Runs `work` under a fresh id; aborting the flow's signal cancels it in main. */
+function cancellable<T>(signal: AbortSignal | undefined, work: (id: string) => Promise<T>): Promise<T> {
+  const id = crypto.randomUUID()
+  const cancel = () => window.yoinks.cancel(id)
+  signal?.addEventListener('abort', cancel, {once: true})
+  return work(id).finally(() => signal?.removeEventListener('abort', cancel))
+}
+
+export const ipcEngine: Engine = {
+  ensureYtDlp: (onStatus, signal) => cancellable(signal, id => window.yoinks.ensure(id, onStatus)).then(() => 'main'),
+
+  probe: (_ytdlp, url, signal) =>
+    cancellable(signal, async id => {
+      const {probeId, info, choices} = await window.yoinks.probe(id, url)
+      choicesByInfo.set(info, choices)
+      choicesByProbe.set(probeId, choices)
+      return {info, infoJsonPath: probeId}
+    }),
+
+  buildChoices: info => choicesByInfo.get(info) ?? [],
+
+  downloadWithRefresh: (opts, handlers, signal) => {
+    const probeId = opts.infoJsonPath ?? ''
+    const index = choicesByProbe.get(probeId)?.indexOf(opts.choice) ?? -1
+    return cancellable(signal, id =>
+      window.yoinks.download(id, probeId, index, event => {
+        if (event.type === 'progress') handlers.onProgress(event.progress)
+        else if (event.type === 'processing') handlers.onProcessing()
+        else if (event.type === 'refresh') handlers.onRefresh?.()
+      }),
+    )
+  },
+
+  findFfmpeg: async () => undefined, // main finds its own
+
+  discardInfoJson: async probeId => {
+    choicesByProbe.delete(probeId)
+    window.yoinks.discard(probeId)
+  },
+
+  loadHistory: () => history,
+
+  addToHistory: url => {
+    history = [url, ...history.filter(entry => entry !== url)]
+    void window.yoinks.remember(url).then(saved => (history = saved))
+    return history
+  },
+}

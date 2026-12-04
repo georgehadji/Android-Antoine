@@ -1,0 +1,37 @@
+name: release-desktop
+# Push a tag like desktop-v0.2.0 (matching desktop/package.json's version) to build the
+# Windows installer and publish it, with latest.yml for auto-update, as a GitHub Release.
+on:
+  push:
+    tags: ['desktop-v*']
+permissions:
+  contents: write # electron-builder creates the release and uploads to it
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: Tag matches the app version
+        shell: bash
+        run: test "${GITHUB_REF_NAME#desktop-v}" = "$(node -p "require('./desktop/package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test
+        working-directory: desktop
+      - run: npm run typecheck
+        working-directory: desktop
+      # Unsigned for now. To sign, add CSC_LINK and CSC_KEY_PASSWORD secrets (or azureSignOptions
+      # in package.json) and pass them here; electron-builder then signs the app and installer.
+      - run: npm run release
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -19,3 +19,24 @@ jobs:
       - run: npm run build
       - run: shellcheck install.sh # preinstalled on GitHub's ubuntu runners
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+  desktop:
+    # the Windows app: tests, types and a build, but no installer (that is release-desktop.yml)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci # the app bundles ../src/lib, which resolves its packages from the root
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test
+        working-directory: desktop
+      - run: npm run typecheck
+        working-directory: desktop
+      - run: npm run build
+        working-directory: desktop

@@ -44,6 +44,14 @@ const api = {
     ipcRenderer.on('antoine:open-url', listener)
     return () => void ipcRenderer.removeListener('antoine:open-url', listener)
   },
+  /** The app update that is downloaded and waiting, now and whenever one lands. */
+  onUpdateReady: (callback: (version: string) => void) => {
+    const listener = (_event: IpcRendererEvent, version: string) => callback(version)
+    ipcRenderer.on('antoine:update-ready', listener)
+    void call<string | undefined>('antoine:update-ready').then(version => version && callback(version), () => {})
+    return () => void ipcRenderer.removeListener('antoine:update-ready', listener)
+  },
+  restartToUpdate: () => ipcRenderer.send('antoine:restart-to-update'),
 }
 
 export type AntoineApi = typeof api

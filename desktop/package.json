@@ -2,8 +2,10 @@
   "name": "antoine-desktop",
   "productName": "Antoine",
   "private": true,
-  "version": "0.3.1",
-  "description": "Antoine as a Windows app",
+  "version": "0.1.0",
+  "description": "Download any video. Paste, pick, done.",
+  "author": "Polytonik",
+  "license": "MIT",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
@@ -12,9 +14,52 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dist": "electron-vite build && electron-builder --win --publish never",
+    "release": "electron-vite build && electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "com.antoine.app",
+    "productName": "Antoine",
+    "copyright": "Copyright © 2026 Polytonik",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Antoine-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "georgehadji",
+      "repo": "Antoine",
+      "tagNamePrefix": "desktop-v",
+      "releaseType": "release"
+    },
+    "electronFuses": {
+      "runAsNode": true,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0"
   },
   "devDependencies": {
@@ -24,6 +69,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",

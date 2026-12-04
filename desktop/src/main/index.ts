@@ -15,6 +15,7 @@ import {
   type IpcMainInvokeEvent,
   type NativeImage,
 } from 'electron'
+import electronUpdater from 'electron-updater'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
@@ -28,6 +29,23 @@ const handlers = createHandlers({...nodeEngine, outDir})
 const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
 let toast: Notification | undefined // held, or it can be collected before it is clicked
+let updateReady: string | undefined // the version waiting to be installed
+
+/**
+ * App updates come from GitHub Releases: checked on launch, downloaded in the
+ * background, offered in the window as "Restart to update", and otherwise
+ * installed on the next quit. yt-dlp updates itself separately.
+ */
+function checkForAppUpdate() {
+  if (!app.isPackaged) return
+  const {autoUpdater} = electronUpdater
+  autoUpdater.on('update-downloaded', ({version}) => {
+    updateReady = version
+    win?.webContents.send('antoine:update-ready', version)
+  })
+  autoUpdater.on('error', error => console.error('update check failed:', error.message))
+  void autoUpdater.checkForUpdates().catch(() => {}) // offline or no release yet: try again next launch
+}
 
 const urlArgument = (argv: string[]) => argv.find(arg => isProbablyUrl(arg))
 
@@ -111,6 +129,10 @@ function registerIpc() {
     } finally {
       win?.setProgressBar(-1)
     }
+  })
+  handle('antoine:update-ready', () => updateReady)
+  listen('antoine:restart-to-update', () => {
+    if (updateReady) electronUpdater.autoUpdater.quitAndInstall()
   })
   handle('antoine:history', () => handlers.history())
   handle('antoine:remember', (_event, url) => handlers.remember(url))
@@ -209,5 +231,6 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.on('updated', () => win?.setTitleBarOverlay({color: '#00000000', symbolColor: symbolColor(), height: 36}))
     registerIpc()
     createWindow()
+    checkForAppUpdate()
   })
 }

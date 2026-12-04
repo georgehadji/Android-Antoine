@@ -37,6 +37,8 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
   const [settings, setSettings] = useState(initialSettings)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [clipboardLink, setClipboardLink] = useState<string>()
+  const [updateVersion, setUpdateVersion] = useState<string>()
+  useEffect(() => window.antoine.onUpdateReady(setUpdateVersion), [])
   const atInput = phase.name === 'input'
   const tryAgain = () => {
     resetToInput()
@@ -119,6 +121,7 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
             folderName={settings?.folderName}
             onChangeFolder={changeFolder}
             onOpenSettings={() => setSettingsOpen(true)}
+            updateVersion={updateVersion}
           />
         )}
         {phase.name === 'probing' && <ProbingScreen url={url} status={phase.status} onCancel={goBack} />}

@@ -24,6 +24,7 @@ export function InputScreen(props: {
   folderName?: string
   onChangeFolder: () => void
   onOpenSettings: () => void
+  updateVersion?: string
 }) {
   const {value, onChange, onSubmit, warning, clipboardLink} = props
   return (
@@ -81,6 +82,12 @@ export function InputScreen(props: {
           Change
         </button>
         <span className="grow" />
+        {/* only offered here, between downloads, so a restart never cuts one off */}
+        {props.updateVersion && (
+          <button className="pill accent small" title={`Antoine ${props.updateVersion} is ready`} onClick={() => window.antoine.restartToUpdate()}>
+            Restart to update
+          </button>
+        )}
         <button className="icon-btn" aria-label="Settings" title="Settings" onClick={props.onOpenSettings}>
           <Icon name="settings" />
         </button>

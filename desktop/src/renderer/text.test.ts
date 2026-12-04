@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {fileName, folderOf, readStatus, shortChoice, shortLink, splitLabel} from './text.js'
+import {fileName, folderOf, partLabel, readStatus, shortChoice, shortLink, splitLabel} from './text.js'
+
+test('the part count starts at 1, as in the terminal app (yt-dlp’s parse state counts from 0)', () => {
+  assert.equal(partLabel({part: 0, totalParts: 2}), 'part 1 of 2')
+  assert.equal(partLabel({part: 1, totalParts: 2}), 'part 2 of 2')
+  assert.equal(partLabel({part: 0, totalParts: 1}), '')
+})
 
 test('readStatus turns the first-run download into a setup line with its percent', () => {
   assert.deepEqual(readStatus('first run: fetching yt-dlp… 42%'), {text: 'One-time setup: getting yt-dlp…', percent: 42})

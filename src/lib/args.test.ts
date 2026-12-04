@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
+import os from 'node:os'
 import test from 'node:test'
 import {parseArgs} from './args.js'
 import {isThemeMode, nextThemeMode} from '../theme-mode.js'
 import {themeFor} from '../theme.js'
+
+test('-o ~/Music means the home folder even when the shell passed ~ through (cmd, PowerShell 5.1, --output=~)', () => {
+  assert.equal(parseArgs(['-o', '~/Music']).outDir, `${os.homedir()}/Music`)
+  assert.equal(parseArgs(['--output=~\\Music']).outDir, `${os.homedir()}\\Music`)
+  assert.equal(parseArgs(['-o', '~']).outDir, os.homedir())
+  // only a leading ~ on its own is the home folder
+  assert.equal(parseArgs(['-o', '~bob/x']).outDir, '~bob/x')
+  assert.equal(parseArgs(['-o', 'a~/b']).outDir, 'a~/b')
+})
 
 test('parses a url and a spaced theme option without confusing the value for the url', () => {
   assert.deepEqual(parseArgs(['--theme', 'light', 'https://example.com/video']), {

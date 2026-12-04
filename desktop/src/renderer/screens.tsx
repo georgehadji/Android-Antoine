@@ -7,7 +7,7 @@ import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
 import type {SettingsReply, Theme} from '../main/settings.js'
 import {Icon} from './icons.js'
-import {fileName, folderOf, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
+import {fileName, folderOf, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
 
 type DownloadingPhase = Extract<Phase, {name: 'downloading'}>
 
@@ -231,7 +231,7 @@ export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; ph
   const bytes = live
     ? [
         progress.totalBytes ? `${formatBytes(progress.downloadedBytes)} of ${formatBytes(progress.totalBytes)}` : formatBytes(progress.downloadedBytes),
-        progress.totalParts > 1 ? `part ${progress.part} of ${progress.totalParts}` : '',
+        partLabel(progress),
       ]
         .filter(Boolean)
         .join(' · ')

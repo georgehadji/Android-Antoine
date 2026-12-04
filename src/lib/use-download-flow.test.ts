@@ -120,6 +120,28 @@ test('going back mid-download aborts it, keeps the link in the box and releases 
   app.unmount()
 })
 
+test('a cancelled setup that still reports a step does not bring the probing screen back', async () => {
+  let release = () => {}
+  const {flow, app} = setup({
+    // as provision.ts does: the version check ignores the signal, and a step is
+    // reported before the update fetch notices the abort and throws
+    ensureYtDlp: async (onStatus, signal) => {
+      await new Promise<void>(resolve => (release = resolve))
+      onStatus('checking for a yt-dlp update…')
+      if (signal?.aborted) throw new Error('aborted')
+      return 'yt-dlp'
+    },
+  })
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'probing')
+  flow().goBack()
+  await until(() => flow().phase.name === 'input')
+  release()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(flow().phase.name, 'input')
+  app.unmount()
+})
+
 test('closing the window mid-download aborts it', async () => {
   const seen: {signal?: AbortSignal} = {}
   const {flow, app} = setup({downloadWithRefresh: hangingDownload(seen)})

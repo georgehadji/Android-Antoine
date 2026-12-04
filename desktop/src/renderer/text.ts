@@ -23,6 +23,9 @@ export function splitLabel(label: string): {name: string; detail: string} {
 /** "240p · mp4 · ~302 KB" → "240p · mp4": what is being downloaded, without the estimate. */
 export const shortChoice = (label: string) => sentence(label.split(' · ').slice(0, 2).join(' · '))
 
+/** "part 1 of 2" while a video and then its audio download; yt-dlp's parse state counts parts from 0. */
+export const partLabel = ({part, totalParts}: {part: number; totalParts: number}) => (totalParts > 1 ? `part ${part + 1} of ${totalParts}` : '')
+
 const pathParts = (file: string) => file.split(/[\\/]/)
 export const fileName = (file: string) => pathParts(file).at(-1) ?? file
 export const folderOf = (file: string) => pathParts(file).at(-2) ?? ''

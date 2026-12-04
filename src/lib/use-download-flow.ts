@@ -79,9 +79,11 @@ export function useDownloadFlow({
     setPlatform(detectPlatform(targetUrl))
     setPhase({name: 'probing', status: 'warming up…'})
     try {
-      const ytdlp =
-        ytdlpRef.current ||
-        (await engine.ensureYtDlp(status => setPhase({name: 'probing', status}), controller.signal))
+      // a cancelled setup can still report a step before it notices the abort; that must not reopen this screen
+      const onStatus = (status: string) => {
+        if (!controller.signal.aborted) setPhase({name: 'probing', status})
+      }
+      const ytdlp = ytdlpRef.current || (await engine.ensureYtDlp(onStatus, controller.signal))
       ytdlpRef.current = ytdlp
       if (controller.signal.aborted) return
       setPhase({name: 'probing', status: 'fetching video info…'})

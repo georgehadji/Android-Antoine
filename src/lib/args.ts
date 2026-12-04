@@ -1,3 +1,4 @@
+import os from 'node:os'
 import {isThemeMode, type ThemeMode} from '../theme-mode.js'
 import {isProbablyUrl} from './platforms.js'
 
@@ -57,6 +58,8 @@ export function parseArgs(args: string[]): CliArgs {
 
   if (positional.length > 1) return {...result, error: 'expected a single url'}
   result.initialUrl = positional[0]
+  // cmd and Windows PowerShell pass ~ through as it is, and no shell expands it after --output=
+  if (result.outDir) result.outDir = result.outDir.replace(/^~(?=$|[\\/])/, () => os.homedir())
 
   // a typed link is checked in the app; one from the command line is checked here
   if (result.initialUrl && !isProbablyUrl(result.initialUrl)) {

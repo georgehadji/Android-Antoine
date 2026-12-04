@@ -5,7 +5,7 @@ on:
   push:
     tags: ['desktop-v*']
 permissions:
-  contents: write # electron-builder creates the release and uploads to it
+  contents: write # gh creates the release and uploads to it
 jobs:
   release:
     runs-on: windows-latest
@@ -31,7 +31,16 @@ jobs:
         working-directory: desktop
       # Unsigned for now. To sign, add CSC_LINK and CSC_KEY_PASSWORD secrets (or azureSignOptions
       # in package.json) and pass them here; electron-builder then signs the app and installer.
-      - run: npm run release
+      - run: npm run dist
         working-directory: desktop
+      # one step creates the release with all three files: electron-builder's own publishing
+      # uploads them in parallel, created desktop-v0.1.0 twice and lost its blockmap, so the
+      # first update from it can't download only the changed parts
+      - name: Publish the release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${GITHUB_REF_NAME#desktop-v}"
+          gh release create "$GITHUB_REF_NAME" --title "Antoine $v" --generate-notes \
+            "desktop/dist/Antoine-Setup-$v.exe" "desktop/dist/Antoine-Setup-$v.exe.blockmap" desktop/dist/latest.yml

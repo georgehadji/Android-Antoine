@@ -15,7 +15,10 @@ export type Settings = {theme: Theme; outDir?: string; cookiesFrom?: Browser}
 /** What the window sees: the folder for display, never a value it can write back. */
 export type SettingsReply = {theme: Theme; folder: string; folderName: string; cookiesFrom?: Browser}
 
-export const isTheme = (value: unknown): value is Theme => THEMES.includes(value as Theme)
+/** What "Check for updates" found. `unavailable`: a development build, which never updates. */
+export type UpdateCheck = 'unavailable' | 'up-to-date' | 'downloading' | 'ready'
+
+export const isTheme =(value: unknown): value is Theme => THEMES.includes(value as Theme)
 export const isBrowser = (value: unknown): value is Browser => BROWSERS.includes(value as Browser)
 
 /** Settings read from disk, keeping only values that are still valid. */

@@ -142,6 +142,7 @@ export function App({initialUrl, initialSettings, version}: {initialUrl?: string
         onPickFolder={changeFolder}
         onTheme={changeTheme}
         onCookiesFrom={changeCookiesFrom}
+        updateVersion={updateVersion}
       />
     </>
   )

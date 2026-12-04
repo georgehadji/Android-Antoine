@@ -1,7 +1,7 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from '../main/channels.js'
 import type {ProbeReply, RunEvent} from '../main/ipc.js'
-import type {Browser, SettingsReply, Theme} from '../main/settings.js'
+import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 
 type Reply<T> = {ok: true; value: T} | {ok: false; message: string}
 
@@ -57,6 +57,7 @@ const api = {
     return () => void ipcRenderer.removeListener(PUSH.updateReady, listener)
   },
   restartToUpdate: () => send(SEND.restartToUpdate),
+  checkForUpdate: () => call<UpdateCheck>(INVOKE.checkForUpdate),
 }
 
 export type AntoineApi = typeof api

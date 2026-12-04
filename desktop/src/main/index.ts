@@ -20,7 +20,7 @@ import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from './channels.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
-import {hasMica, isBrowser, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
+import {hasMica, isBrowser, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply, type UpdateCheck} from './settings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json')
@@ -139,6 +139,13 @@ function registerIpc() {
     }
   })
   handle(INVOKE.updateReady, () => updateReady)
+  // a found update downloads in the background, then arrives on PUSH.updateReady like a scheduled one
+  handle(INVOKE.checkForUpdate, async (): Promise<UpdateCheck> => {
+    if (updateReady) return 'ready'
+    if (!app.isPackaged) return 'unavailable'
+    const result = await electronUpdater.autoUpdater.checkForUpdates()
+    return result?.isUpdateAvailable ? 'downloading' : 'up-to-date'
+  })
   listen(SEND.restartToUpdate, () => {
     if (updateReady) electronUpdater.autoUpdater.quitAndInstall()
   })

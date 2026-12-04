@@ -9,6 +9,7 @@ export const INVOKE = {
   probe: 'antoine:probe',
   download: 'antoine:download',
   updateReady: 'antoine:update-ready',
+  checkForUpdate: 'antoine:check-for-update',
   history: 'antoine:history',
   remember: 'antoine:remember',
   settings: 'antoine:settings',

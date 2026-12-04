@@ -5,7 +5,7 @@ import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.
 import type {Platform} from '../../../src/lib/platforms.js'
 import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
-import type {Browser, SettingsReply, Theme} from '../main/settings.js'
+import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 import {Icon} from './icons.js'
 import {fileName, folderOf, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
 
@@ -368,8 +368,28 @@ export function SettingsSheet(props: {
   onPickFolder: () => void
   onTheme: (theme: Theme) => void
   onCookiesFrom: (browser: Browser | null) => void
+  /** The version downloaded and waiting for a restart, if any. */
+  updateVersion?: string
 }) {
   const {open, onClose, settings} = props
+  const [update, setUpdate] = useState<UpdateCheck | 'checking' | 'error'>()
+  const checkForUpdate = () => {
+    setUpdate('checking')
+    window.antoine.checkForUpdate().then(setUpdate, () => setUpdate('error'))
+  }
+  const updateText = props.updateVersion
+    ? `Antoine ${props.updateVersion} is ready to install.`
+    : update === 'checking'
+      ? 'Checking…'
+      : update === 'up-to-date'
+        ? `Antoine ${props.version} is up to date.`
+        : update === 'downloading'
+          ? 'A new version is downloading. It’s ready when this says so.'
+          : update === 'unavailable'
+            ? 'Only the installed app updates itself.'
+            : update === 'error'
+              ? 'Couldn’t check. Check your connection and try again.'
+              : `Antoine ${props.version}. New versions download by themselves.`
   const ref = useRef<HTMLDialogElement>(null)
   const pressedBackdrop = useRef(false) // a drag from the sheet that ends outside it is no backdrop click
   // a modal <dialog> brings the focus trap, Esc and the dimmed backdrop for free
@@ -438,6 +458,23 @@ export function SettingsSheet(props: {
               </option>
             ))}
           </select>
+        </div>
+        <div className="setting">
+          <div className="setting-text">
+            <p className="s-label">Updates</p>
+            <p className="path" aria-live="polite">
+              {updateText}
+            </p>
+          </div>
+          {props.updateVersion ? (
+            <button className="pill accent small" onClick={() => window.antoine.restartToUpdate()}>
+              Restart to update
+            </button>
+          ) : (
+            <button className="pill small" disabled={update === 'checking'} onClick={checkForUpdate}>
+              Check now
+            </button>
+          )}
         </div>
         <details className="about">
           <summary>About Antoine and licences</summary>

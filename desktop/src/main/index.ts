@@ -18,6 +18,7 @@ import {
 import electronUpdater from 'electron-updater'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
+import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from './channels.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 import {hasMica, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply} from './settings.js'
 
@@ -45,7 +46,7 @@ function checkForAppUpdate() {
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.on('update-downloaded', ({version}) => {
     updateReady = version
-    win?.webContents.send('antoine:update-ready', version)
+    win?.webContents.send(PUSH.updateReady, version)
   })
   autoUpdater.on('error', error => console.error('update check failed:', error.message))
   // offline or no release yet: the next check tries again
@@ -60,11 +61,11 @@ const urlArgument = (argv: string[]) => argv.find(arg => isProbablyUrl(arg))
 const fromOurWindow = (event: IpcMainEvent | IpcMainInvokeEvent) => Boolean(win) && event.sender === win!.webContents
 
 const emitter = (event: IpcMainInvokeEvent, id: unknown) => (payload: RunEvent) => {
-  if (!event.sender.isDestroyed()) event.sender.send(`antoine:event:${String(id)}`, payload)
+  if (!event.sender.isDestroyed()) event.sender.send(eventChannel(id), payload)
 }
 
 /** Replies are {ok, value} or {ok, message}, so the window gets our error text and not Electron's wrapper. */
-function handle(channel: string, work: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown) {
+function handle(channel: InvokeChannel, work: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (!fromOurWindow(event)) return {ok: false, message: 'Bad request.'}
     try {
@@ -75,7 +76,7 @@ function handle(channel: string, work: (event: IpcMainInvokeEvent, ...args: unkn
   })
 }
 
-function listen(channel: string, work: (...args: unknown[]) => void) {
+function listen(channel: SendChannel, work: (...args: unknown[]) => void) {
   ipcMain.on(channel, (event, ...args) => {
     if (fromOurWindow(event)) work(...args)
   })
@@ -114,15 +115,15 @@ function notifySaved(file: string) {
 }
 
 function registerIpc() {
-  handle('antoine:initial-url', () => urlArgument(process.argv))
-  handle('antoine:app-info', () => ({
+  handle(INVOKE.initialUrl, () => urlArgument(process.argv))
+  handle(INVOKE.appInfo, () => ({
     version: app.getVersion(),
     mica: hasMica(),
     accent: process.platform === 'win32' ? usableAccent(systemPreferences.getAccentColor()) : undefined,
   }))
-  handle('antoine:ensure', (event, id) => handlers.ensure(id, emitter(event, id)))
-  handle('antoine:probe', (_event, id, url) => handlers.probe(id, url))
-  handle('antoine:download', async (event, id, probeId, index) => {
+  handle(INVOKE.ensure, (event, id) => handlers.ensure(id, emitter(event, id)))
+  handle(INVOKE.probe, (_event, id, url) => handlers.probe(id, url))
+  handle(INVOKE.download, async (event, id, probeId, index) => {
     const send = emitter(event, id)
     try {
       const file = await handlers.download(id, probeId, index, runEvent => {
@@ -137,41 +138,41 @@ function registerIpc() {
       win?.setProgressBar(-1)
     }
   })
-  handle('antoine:update-ready', () => updateReady)
-  listen('antoine:restart-to-update', () => {
+  handle(INVOKE.updateReady, () => updateReady)
+  listen(SEND.restartToUpdate, () => {
     if (updateReady) electronUpdater.autoUpdater.quitAndInstall()
   })
-  handle('antoine:history', () => handlers.history())
-  handle('antoine:remember', (_event, url) => handlers.remember(url))
-  handle('antoine:settings', () => settingsReply())
-  handle('antoine:set-theme', (_event, theme) => {
+  handle(INVOKE.history, () => handlers.history())
+  handle(INVOKE.remember, (_event, url) => handlers.remember(url))
+  handle(INVOKE.settings, () => settingsReply())
+  handle(INVOKE.setTheme, (_event, theme) => {
     if (!isTheme(theme)) throw new Error('Bad request.')
     return updateSettings({...settings, theme})
   })
-  handle('antoine:pick-folder', async () => {
+  handle(INVOKE.pickFolder, async () => {
     const {canceled, filePaths} = await dialog.showOpenDialog(win!, {defaultPath: outDir(), properties: ['openDirectory', 'createDirectory']})
     return canceled || !filePaths[0] ? settingsReply() : updateSettings({...settings, outDir: filePaths[0]})
   })
   // only a link ever leaves the clipboard; anything else stays private
-  handle('antoine:clipboard-link', async () => {
+  handle(INVOKE.clipboardLink, async () => {
     const text = (await clipboard.readText()).trim()
     return text.length <= 4096 && isProbablyUrl(text) ? text : undefined
   })
-  listen('antoine:cancel', id => handlers.cancel(id))
-  listen('antoine:discard', probeId => handlers.discard(probeId))
-  listen('antoine:copy', text => {
+  listen(SEND.cancel, id => handlers.cancel(id))
+  listen(SEND.discard, probeId => handlers.discard(probeId))
+  listen(SEND.copy, text => {
     if (typeof text === 'string') void clipboard.writeText(text.slice(0, 20_000))
   })
   // the file actions work only on files this app saved
-  listen('antoine:show', file => {
+  listen(SEND.show, file => {
     if (handlers.wasSaved(file)) shell.showItemInFolder(file)
   })
-  listen('antoine:open', file => {
+  listen(SEND.open, file => {
     if (!handlers.wasSaved(file)) return
     if (isMediaFile(file)) void shell.openPath(file)
     else shell.showItemInFolder(file) // never run what a site managed to save as a program
   })
-  listen('antoine:drag', file => {
+  listen(SEND.drag, file => {
     // without its icon (getFileIcon failed) the drag still works, just without a picture
     if (handlers.wasSaved(file) && win) win.webContents.startDrag({file, icon: fileIcons.get(file) ?? nativeImage.createEmpty()})
   })
@@ -220,7 +221,7 @@ if (!app.requestSingleInstanceLock()) {
     if (win.isMinimized()) win.restore()
     win.focus()
     const url = urlArgument(argv)
-    if (url) win.webContents.send('antoine:open-url', url)
+    if (url) win.webContents.send(PUSH.openUrl, url)
   })
   app.on('window-all-closed', () => app.quit())
   // stop yt-dlp, remove its partial files and release info files before the process exits

@@ -14,6 +14,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "tsx --test \"src/**/*.test.ts\"",
+    "coverage": "tsx --experimental-test-coverage --test-coverage-exclude=\"**/*.test.ts\" --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "dist": "electron-vite build && electron-builder --win --publish never"
   },

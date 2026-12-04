@@ -14,7 +14,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm test
+      # the tests, with a coverage report (reported, not gated; files no test loads are not listed)
+      - run: npm run coverage
       - run: npm run typecheck
       - run: npm run build
       - run: shellcheck install.sh # preinstalled on GitHub's ubuntu runners
@@ -34,7 +35,7 @@ jobs:
       - run: npm ci # the app bundles ../src/lib, which resolves its packages from the root
       - run: npm ci
         working-directory: desktop
-      - run: npm test
+      - run: npm run coverage
         working-directory: desktop
       - run: npm run typecheck
         working-directory: desktop

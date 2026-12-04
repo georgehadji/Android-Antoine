@@ -1,5 +1,9 @@
 # yoinks — architecture audit (re-run after fixes)
 
+> **Superseded.** This audit predates the rename to Antoine and the desktop app, so its file and
+> setting names are out of date: `lib/use-yoink-flow.ts` is now `lib/use-download-flow.ts`, and
+> `YOINKS_DEBUG` / `~/.yoinks/debug.log` are now `ANTOINE_DEBUG` / `~/.antoine/debug.log`. Kept for history only.
+
 > The fix plan this audit led to (`FIX-PLAN.md`) shipped in full and was removed; `git show 8e67e62:FIX-PLAN.md` shows it.
 
 Config: MODE=AGENTIC-REPO · PROJECT_STAGE=Early Production [INFERRED: published to npm, v0.3.1, 14 unit tests, `prepublishOnly` gate, CI workflow present but never executed] · TEAM_SIZE=UNKNOWN (not a git checkout, no CODEOWNERS; `package.json` names one author, so solo is a [HYPOTHESIS]) · SCOPE=`src/**` non-test code + `package.json`, `tsconfig.json`, `tsup.config.ts`, `.github/workflows/ci.yml`, `README.md` · AUDIT_BUDGET=40 files / 15k LOC, used 24 files / ~2.2k LOC.

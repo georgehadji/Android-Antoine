@@ -154,7 +154,9 @@ export function buildChoices(info: VideoInfo): DownloadChoice[] {
     const candidates = videos.filter(f => f.height === height)
     const best = [...candidates].sort((a, b) => scoreVideo(b) - scoreVideo(a))[0]
     const muxed = best.acodec && best.acodec !== 'none'
-    const size = (best.filesize ?? best.filesize_approx ?? 0) + (muxed ? 0 : audioSize ?? 0)
+    const videoSize = best.filesize ?? best.filesize_approx
+    // no video size: show none, rather than the audio's size as if it were the whole download
+    const size = videoSize ? videoSize + (muxed ? 0 : audioSize ?? 0) : 0
     const sizeLabel = size > 0 ? ` · ~${formatBytes(size)}` : ''
     choices.push({
       kind: 'video',
@@ -223,6 +225,8 @@ export function captionsChoice(info: VideoInfo): DownloadChoice | undefined {
 
 function scoreVideo(f: RawFormat): number {
   let score = f.tbr ?? 0
+  // the label needs a size; YouTube's HLS formats have none and a nominal bitrate far above the real one
+  if (f.filesize ?? f.filesize_approx) score += 20_000
   if (f.ext === 'mp4') score += 10_000
   if (f.vcodec?.startsWith('avc')) score += 5_000
   return score

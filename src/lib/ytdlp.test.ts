@@ -64,6 +64,21 @@ test('caps the video list at 8 heights', () => {
   assert.match(video[0].label, /^2160p/)
 })
 
+test('a height is sized by a format that reports its size, never by the audio alone', () => {
+  // YouTube's HLS formats report a bitrate but no size, and would outrank the https ones
+  const hls = (format_id: string, height: number) => ({format_id, ext: 'mp4', vcodec: 'avc1.4D4015', acodec: 'none', height, tbr: 360})
+  const formats = [
+    hls('230', 240),
+    {format_id: '134', ext: 'mp4', vcodec: 'avc1.4D4015', acodec: 'none', height: 240, tbr: 61, filesize: 7 * MB},
+    hls('269', 144),
+    {format_id: 'a1', ext: 'm4a', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128, filesize: 14 * MB},
+  ]
+  assert.deepEqual(
+    buildChoices({title: 'x', formats}).map(c => c.label),
+    ['240p · mp4 · ~21 MB', '144p · mp4', 'audio only · mp3 · ~14 MB'],
+  )
+})
+
 test('captions: the uploader’s track in the video’s language comes first', () => {
   const choice = captionsChoice({title: 'x', language: 'en', subtitles: {'de-DE': [], 'en-GB': []}, automatic_captions: {'en-orig': []}})
   assert.equal(choice?.label, 'captions · srt · en-GB')

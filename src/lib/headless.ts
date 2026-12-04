@@ -73,6 +73,12 @@ export async function runHeadless(
   actions: readonly FileAction[] = ACTIONS,
 ): Promise<number> {
   try {
+    // a mistyped id fails before anything is downloaded
+    const requested = (request.actions ?? []).map(id => {
+      const action = actions.find(candidate => candidate.id === id)
+      if (!action) throw new Error(`unknown action “${id}”`)
+      return action
+    })
     const status = (message: string) => io.err(`${message}\n`)
     const ytdlp = await ensureYtDlp(status, signal)
     const ffmpegLocation = await findFfmpeg()
@@ -83,15 +89,20 @@ export async function runHeadless(
     )
     if (io.isTTY) io.err('\r\x1b[K')
     for (const file of report.files) io.out(file)
-    // a terminal redraws one line; a pipe or log gets each step once, not every percent
+    // each step stays on its own line; a terminal redraws only the percent, and a pipe or log skips it
     const actionStatus = (message: string) => {
-      if (io.isTTY) io.err(`\r\x1b[K${message}`)
-      else if (!/\d%$/.test(message)) io.err(`${message}\n`)
+      const percent = /\d%$/.test(message)
+      if (io.isTTY) io.err(`\r\x1b[K${message}${percent ? '' : '\n'}`)
+      else if (!percent) io.err(`${message}\n`)
     }
-    for (const id of request.actions ?? []) {
-      const action = actions.find(candidate => candidate.id === id)
-      if (!action) throw new Error(`unknown action “${id}”`)
-      for (const file of report.files.filter(action.appliesTo)) {
+    let failed = false
+    for (const action of requested) {
+      const files = report.files.filter(file => action.appliesTo(file))
+      if (files.length === 0 && report.files.length > 0) {
+        io.err(`antoine: --${action.id} doesn’t apply to ${report.files.length > 1 ? 'these files' : 'this file'}\n`)
+        failed = true
+      }
+      for (const file of files) {
         const written = await action.run(file, {ffmpeg: ffmpegLocation}, actionStatus, signal)
         if (io.isTTY) io.err('\r\x1b[K')
         for (const output of written) io.out(output)
@@ -101,7 +112,7 @@ export async function runHeadless(
       io.err(`antoine: ${report.warning}\n`)
       return 1
     }
-    return 0
+    return failed ? 1 : 0
   } catch (error) {
     if (io.isTTY) io.err('\r\x1b[K')
     io.err(`antoine: ${error instanceof Error ? error.message : String(error)}\n`)

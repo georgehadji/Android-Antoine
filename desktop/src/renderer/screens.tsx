@@ -336,9 +336,10 @@ function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string})
 
   if (run.state === 'done') {
     const [first, ...rest] = run.files
+    if (!first) return <p className="caption-text hint">{action.label}: done.</p>
     return (
       <>
-        {first && <FileCard filepath={first} className="follow" />}
+        <FileCard filepath={first} className="follow" />
         {rest.length > 0 && <p className="caption-text hint">Also saved: {rest.map(fileName).join(', ')}</p>}
       </>
     )
@@ -382,9 +383,13 @@ function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string})
 export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
   // main decides which plugin actions apply to this file
   const [actions, setActions] = useState<ActionInfo[]>([])
+  const [actionsError, setActionsError] = useState<string>()
   useEffect(() => {
     let live = true
-    window.antoine.actions(filepath).then(found => live && setActions(found), () => {})
+    window.antoine.actions(filepath).then(
+      found => live && setActions(found),
+      (error: Error) => live && setActionsError(error.message),
+    )
     return () => {
       live = false
     }
@@ -400,6 +405,11 @@ export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: 
       {actions.map(action => (
         <ActionPanel key={action.id} action={action} filepath={filepath} />
       ))}
+      {actionsError && (
+        <p className="caption-text hint" role="alert">
+          Couldn’t list what else this file can do: {actionsError}
+        </p>
+      )}
       <div className="grow" />
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another

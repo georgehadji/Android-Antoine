@@ -5,6 +5,7 @@ import {syncBuiltinESMExports} from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import type {FileAction} from '../plugins/types.js'
 
 // stand-in for yt-dlp (and for the ffmpeg probe): $MODE picks what the download does
 //   ok       prints one saved file, exits 0
@@ -37,18 +38,39 @@ cp.spawn = ((cmd: string, args: string[], opts: never) =>
 syncBuiltinESMExports()
 const {runHeadless} = await import('./headless.js')
 
-async function run(mode: string, playlist = false, signal = new AbortController().signal) {
+async function run(
+  mode: string,
+  playlist = false,
+  signal = new AbortController().signal,
+  extra: {actions?: string[]; registry?: FileAction[]; isTTY?: boolean} = {},
+) {
   process.env.MODE = mode
   fs.rmSync(saved, {force: true})
   const out: string[] = []
   let err = ''
   const code = await runHeadless(
-    {url: 'https://example.test/v', audio: false, playlist, outDir: dir},
-    {out: line => out.push(line), err: text => (err += text), isTTY: false},
+    {url: 'https://example.test/v', audio: false, playlist, outDir: dir, actions: extra.actions},
+    {out: line => out.push(line), err: text => (err += text), isTTY: extra.isTTY ?? false},
     signal,
+    extra.registry,
   )
   return {code, out, err}
 }
+
+/** A plugin action that reports a setup step and two percents, and writes a .txt. */
+const fakeAction = (appliesTo: (file: string) => boolean): FileAction => ({
+  id: 'notes',
+  label: 'Notes',
+  icon: 'file',
+  help: 'write notes',
+  appliesTo,
+  run: async (file, _tools, onStatus) => {
+    onStatus('first notes: fetching the tool…')
+    onStatus('noting… 50%')
+    onStatus('noting… 100%')
+    return [`${file}.txt`]
+  },
+})
 
 test('a finished download exits 0 and prints exactly the saved path', async () => {
   const {code, out, err} = await run('ok')
@@ -69,6 +91,33 @@ test('a playlist where one video fails exits 1 but still prints the finished fil
   assert.equal(code, 1)
   assert.deepEqual(out, [saved])
   assert.match(err, /^antoine: id: boom\n$/)
+})
+
+test('an unknown action fails before anything is downloaded', async () => {
+  const {code, out, err} = await run('ok', false, undefined, {actions: ['nope'], registry: [fakeAction(() => true)]})
+  assert.equal(code, 1)
+  assert.deepEqual(out, [])
+  assert.equal(fs.existsSync(saved), false)
+  assert.match(err, /^antoine: unknown action “nope”\n$/)
+})
+
+test('an action prints what it wrote; a log gets each step once, never a percent', async () => {
+  const {code, out, err} = await run('ok', false, undefined, {actions: ['notes'], registry: [fakeAction(() => true)]})
+  assert.equal(code, 0)
+  assert.deepEqual(out, [saved, `${saved}.txt`])
+  assert.equal(err, 'first notes: fetching the tool…\n')
+})
+
+test('on a terminal each step keeps its line and only the percent is redrawn', async () => {
+  const {err} = await run('ok', false, undefined, {actions: ['notes'], registry: [fakeAction(() => true)], isTTY: true})
+  assert.equal(err, '\r\x1b[K\r\x1b[Kfirst notes: fetching the tool…\n\r\x1b[Knoting… 50%\r\x1b[Knoting… 100%\r\x1b[K')
+})
+
+test('an action that applies to no saved file says so and exits 1', async () => {
+  const {code, out, err} = await run('ok', false, undefined, {actions: ['notes'], registry: [fakeAction(() => false)]})
+  assert.equal(code, 1)
+  assert.deepEqual(out, [saved])
+  assert.match(err, /^antoine: --notes doesn’t apply to this file\n$/)
 })
 
 test('cancelling exits 1 and leaves no partial file behind', async () => {

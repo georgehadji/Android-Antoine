@@ -179,6 +179,7 @@ export function PickingScreen(props: {
   const groups = [
     ['Video', indexed.filter(item => item.choice.kind === 'video')],
     ['Audio', indexed.filter(item => item.choice.kind === 'audio')],
+    ['Captions', indexed.filter(item => item.choice.kind === 'captions')],
   ] as const
   // the list is sorted best first; the fallback "best available" row needs no badge
   const best = choices[0]?.kind === 'video' && !choices[0].label.startsWith('best') ? 0 : -1
@@ -281,7 +282,7 @@ export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; ph
 
 export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
   const name = fileName(filepath)
-  const audio = /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name)
+  const icon = /\.srt$/i.test(name) ? 'captions' : /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name) ? 'music' : 'file-video'
   return (
     <>
       <div className="mark ok" aria-hidden="true">
@@ -299,7 +300,7 @@ export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: 
         }}
       >
         <div className="icon-tile" aria-hidden="true">
-          <Icon name={audio ? 'music' : 'file-video'} />
+          <Icon name={icon} />
         </div>
         <div className="file-text">
           <p className="fname">{name}</p>

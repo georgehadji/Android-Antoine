@@ -20,12 +20,12 @@ const MAX_URL_LENGTH = 4096
 const PROGRESS_INTERVAL_MS = 100
 
 /**
- * Video and audio files are opened with their default app; anything else is
+ * Video, audio and caption files are opened with their default app; anything else is
  * only shown in Explorer. A yt-dlp older than 2024.07.01 doesn't limit the
  * extensions it writes (CVE-2024-38519), so a crafted page could save an .exe.
  */
 export const isMediaFile = (file: string) =>
-  /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba)$/i.test(file)
+  /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba|srt)$/i.test(file)
 
 function runId(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 64) throw new Error('Bad request.')

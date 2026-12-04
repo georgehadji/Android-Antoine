@@ -4,7 +4,9 @@ import {type IndicatorProps, type ItemProps} from 'ink-select-input'
 import type {DownloadChoice} from '../lib/ytdlp.js'
 import {useTheme} from '../theme.js'
 
-export const choiceLabel = (choice: DownloadChoice) => `${choice.kind === 'audio' ? '♪ ' : '▶ '}${choice.label}`
+const MARKS: Record<DownloadChoice['kind'], string> = {video: '▶ ', audio: '♪ ', captions: '≡ '}
+
+export const choiceLabel = (choice: DownloadChoice) => `${MARKS[choice.kind]}${choice.label}`
 
 export function ChoiceIndicator({isSelected}: IndicatorProps) {
   const theme = useTheme()

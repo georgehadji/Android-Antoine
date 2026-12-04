@@ -53,6 +53,15 @@ test('an expired link (403) is retried once with a fresh extraction', async () =
   assert.ok(calls[1]!.includes('https://example.test/v')) // re-extracts from the link itself
 })
 
+test('every yt-dlp run is given this Node as its JavaScript runtime, for YouTube challenges', async () => {
+  const {calls} = await run('ERROR: unable to download video data: HTTP Error 403: Forbidden')
+  for (const args of calls) {
+    const at = args.indexOf('--js-runtimes')
+    assert.ok(at >= 0)
+    assert.equal(args[at + 1], `node:${process.execPath}`)
+  }
+})
+
 test('any other failure is reported as it is, without a retry', async () => {
   let refreshed = 0
   const {result, calls} = await run('ERROR: unable to download video data: HTTP Error 404: Not Found', {onRefresh: () => refreshed++})

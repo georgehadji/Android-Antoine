@@ -40,13 +40,20 @@ export type ProbeResult = {
 }
 
 /**
+ * YouTube's challenges need a JavaScript runtime, and yt-dlp only looks for deno
+ * on its own. The Node running yoinks is new enough (yt-dlp needs >= 22, as does
+ * package.json), so hand it over. Under Electron, execPath is the app, not Node.
+ */
+const JS_RUNTIME_ARGS = process.versions.electron ? [] : ['--js-runtimes', `node:${process.execPath}`]
+
+/**
  * Every yt-dlp process goes through here so its output is decoded the same
  * way: UTF-8 both ways. Without it Windows pipes use the ANSI code page and
  * non-ASCII titles come back as a path that doesn't exist.
  */
 function spawnYtDlp(ytdlp: string, args: string[], signal?: AbortSignal): ChildProcess {
   debug(`spawn ${ytdlp} ${args.join(' ')}`)
-  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...args], {signal, windowsHide: true}) // windowsHide: a GUI parent would otherwise flash a console window
+  const child = spawn(ytdlp, ['--encoding', 'utf-8', ...JS_RUNTIME_ARGS, ...args], {signal, windowsHide: true}) // windowsHide: a GUI parent would otherwise flash a console window
   child.stdout?.setEncoding('utf8')
   child.stderr?.setEncoding('utf8')
   if (process.platform === 'win32' && child.pid) {

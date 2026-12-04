@@ -10,7 +10,8 @@ export const shortLink = (link: string, max = 44) => truncate(link.replace(/^htt
 export function readStatus(status: string): {text: string; percent?: number} {
   const match = /^(.*?)…(?: (\d{1,3})%)?$/.exec(status)
   if (!match) return {text: sentence(status)}
-  const setup = /^first (?:run|transcription): fetching (.+)$/.exec(match[1]!)?.[1]
+  // "first run: …" for yt-dlp and ffmpeg, "first transcription: …" (or a plugin's own) for a plugin's tools
+  const setup = /^first [^:]+: fetching (.+)$/.exec(match[1]!)?.[1]
   const words = setup ? `One-time setup: getting ${setup}` : sentence(match[1]!)
   return {text: `${words}…`, ...(match[2] ? {percent: Number(match[2])} : {})}
 }

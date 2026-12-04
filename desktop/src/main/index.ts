@@ -18,8 +18,7 @@ import {
 import electronUpdater from 'electron-updater'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
-import {ensureWhisper} from '../../../src/lib/provision.js'
-import {transcribe} from '../../../src/lib/whisper.js'
+import {ACTIONS} from '../../../src/plugins/index.js'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from './channels.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 import {hasMica, isBrowser, isTheme, loadSettings, saveSettings, usableAccent, type Settings, type SettingsReply, type UpdateCheck} from './settings.js'
@@ -28,7 +27,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json')
 let settings = loadSettings(SETTINGS_FILE)
 const outDir = () => settings.outDir ?? app.getPath('downloads')
-const handlers = createHandlers({...nodeEngine, ensureWhisper, transcribe, outDir, cookiesFrom: () => settings.cookiesFrom})
+const handlers = createHandlers({...nodeEngine, actions: ACTIONS, outDir, cookiesFrom: () => settings.cookiesFrom})
 const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
 let toast: Notification | undefined // held, or it can be collected before it is clicked
@@ -140,14 +139,15 @@ function registerIpc() {
       win?.setProgressBar(-1)
     }
   })
-  handle(INVOKE.transcribe, async (event, id, file) => {
-    const transcript = await handlers.transcribe(id, file, emitter(event, id))
-    for (const saved of [transcript.txt, transcript.srt]) {
+  handle(INVOKE.actions, (_event, file) => handlers.actionsFor(file))
+  handle(INVOKE.runAction, async (event, id, actionId, file) => {
+    const written = await handlers.runAction(id, actionId, file, emitter(event, id))
+    for (const saved of written) {
       const icon = await app.getFileIcon(saved).catch(() => undefined)
       if (icon) fileIcons.set(saved, icon)
     }
-    notifySaved(transcript.txt)
-    return transcript
+    if (written[0]) notifySaved(written[0])
+    return written
   })
   handle(INVOKE.updateReady, () => updateReady)
   // a found update downloads in the background, then arrives on PUSH.updateReady like a scheduled one

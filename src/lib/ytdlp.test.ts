@@ -6,7 +6,6 @@ import {
   BEST_CHOICE,
   BOT_CHECK_MESSAGE,
   buildChoices,
-  captionsChoice,
   cleanYtDlpError,
   downloadArgs,
   isBotCheck,
@@ -79,49 +78,12 @@ test('a height is sized by a format that reports its size, never by the audio al
   )
 })
 
-test('captions: the uploader’s track in the video’s language comes first', () => {
-  const choice = captionsChoice({title: 'x', language: 'en', subtitles: {'de-DE': [], 'en-GB': []}, automatic_captions: {'en-orig': []}})
-  assert.equal(choice?.label, 'captions · srt · en-GB')
-  assert.deepEqual(choice?.args.slice(0, 4), ['--skip-download', '--write-subs', '--sub-langs', 'en-GB'])
+test('a choice’s own output template replaces the default', () => {
+  const args = downloadArgs({ytdlp: 'yt-dlp', url: 'https://x', choice: {kind: 'x', label: 'x', args: [], template: '%(id)s.%(ext)s'}, outDir: '/out'})
+  assert.equal(args.at(-1), path.join('/out', '%(id)s.%(ext)s'))
 })
 
-test('captions: without one, the automatic track of the original audio, not a machine translation', () => {
-  const choice = captionsChoice({title: 'x', language: 'el', subtitles: {de: []}, automatic_captions: {en: [], 'el-orig': [], el: []}})
-  assert.equal(choice?.label, 'auto captions · srt · el')
-  assert.deepEqual(choice?.args.slice(1, 4), ['--write-auto-subs', '--sub-langs', 'el-orig'])
-})
-
-test('captions: a regional language matches the plain track', () => {
-  assert.equal(captionsChoice({title: 'x', language: 'en-US', subtitles: {fr: [], en: []}})?.label, 'captions · srt · en')
-  const auto = captionsChoice({title: 'x', language: 'pt-BR', automatic_captions: {'en-orig': [], 'pt-orig': []}})
-  assert.ok(auto?.args.includes('pt-orig'))
-})
-
-test('captions: no language known falls back to any original track, then the uploader’s first', () => {
-  assert.equal(captionsChoice({title: 'x', automatic_captions: {fr: [], 'fr-orig': []}})?.label, 'auto captions · srt · fr')
-  assert.equal(captionsChoice({title: 'x', subtitles: {ja: [], live_chat: []}})?.label, 'captions · srt · ja')
-  assert.equal(captionsChoice({title: 'x', subtitles: {live_chat: []}}), undefined)
-  assert.equal(captionsChoice(info), undefined)
-})
-
-test('captions: the label names the track the way the site does', () => {
-  assert.equal(captionsChoice({title: 'x', language: 'en', subtitles: {'en-eEY6OEpapPo': [{name: 'English'}]}})?.label, 'captions · srt · English')
-  const auto = captionsChoice({title: 'x', language: 'en', automatic_captions: {'en-orig': [{name: 'English (Original)'}]}})
-  assert.equal(auto?.label, 'auto captions · srt · English')
-})
-
-test('captions: a language key is matched literally, and the choice comes last', () => {
-  const choices = buildChoices({...info, subtitles: {'zh-Hans.x': []}})
-  const captions = choices.at(-1)!
-  assert.equal(captions.kind, 'captions')
-  assert.ok(captions.args.includes('zh-Hans\\.x'))
-})
-
-test('a captions run saves without the video height in the name, and reports the .srt', () => {
-  const choice = captionsChoice({title: 'x', subtitles: {en: []}})!
-  const args = downloadArgs({ytdlp: 'yt-dlp', url: 'https://x', choice, outDir: '/out'})
-  assert.equal(args.at(-1), path.join('/out', '%(title).60s [%(id)s].%(ext)s'))
-
+test('a subtitles-only run (prints no final path) reports the .srt', () => {
   const state = newParseState()
   parseDownloadLine(state, '[info] abc: Downloading 1 format(s): 401+251')
   assert.equal(parseDownloadLine(state, '[info] Writing video subtitles to: /out/t [abc].en.vtt'), undefined)

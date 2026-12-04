@@ -1,9 +1,8 @@
 import {randomUUID} from 'node:crypto'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
-import type {ensureWhisper} from '../../../src/lib/provision.js'
-import type {transcribe, Transcript} from '../../../src/lib/whisper.js'
 import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
+import type {FileAction} from '../../../src/plugins/types.js'
 
 /** Pushed to the window while a run is going. */
 export type RunEvent =
@@ -14,11 +13,11 @@ export type RunEvent =
 
 export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadChoice[]}
 
-/** Turning a saved file into a transcript: whisper.cpp fetched on first use, then run. */
-export type Transcriber = {ensureWhisper: typeof ensureWhisper; transcribe: typeof transcribe}
+/** A plugin's file action as the window sees it: enough to draw its button. */
+export type ActionInfo = Pick<FileAction, 'id' | 'label' | 'icon'>
 
-/** The browser to sign in with, from the settings; undefined means none. */
-type Deps = Engine & Transcriber & {outDir: () => string; cookiesFrom: () => string | undefined}
+/** `actions`: the plugins' file actions. `cookiesFrom`: the browser to sign in with, from the settings; undefined means none. */
+type Deps = Engine & {actions: readonly FileAction[]; outDir: () => string; cookiesFrom: () => string | undefined}
 type Send = (event: RunEvent) => void
 
 const MAX_URL_LENGTH = 4096
@@ -31,9 +30,6 @@ const PROGRESS_INTERVAL_MS = 100
  */
 export const isMediaFile = (file: string) =>
   /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba|srt|txt)$/i.test(file)
-
-/** What can be transcribed: a saved file with sound, not captions or a transcript. */
-const hasSound = (file: string) => isMediaFile(file) && !/\.(srt|txt)$/i.test(file)
 
 function runId(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 64) throw new Error('Bad request.')
@@ -152,22 +148,23 @@ export function createHandlers(deps: Deps) {
       })
     },
 
-    /** The window names a file only by what this app saved; the tools and their paths stay here. */
-    transcribe: (id: unknown, file: unknown, send: Send): Promise<Transcript> => {
-      if (typeof file !== 'string' || !saved.has(file) || !hasSound(file)) return Promise.reject(new Error('Bad request.'))
+    /** The plugin actions that apply to a file this app saved. */
+    actionsFor: (file: unknown): ActionInfo[] =>
+      typeof file === 'string' && saved.has(file)
+        ? deps.actions.filter(action => action.appliesTo(file)).map(({id, label, icon}) => ({id, label, icon}))
+        : [],
+
+    /** The window names a file only by what this app saved, and an action only by its id; the tools and their paths stay here. */
+    runAction: (id: unknown, actionId: unknown, file: unknown, send: Send): Promise<string[]> => {
+      const action = deps.actions.find(candidate => candidate.id === actionId)
+      if (!action || typeof file !== 'string' || !saved.has(file) || !action.appliesTo(file)) return Promise.reject(new Error('Bad request.'))
       return track(id, async signal => {
-        const status = (message: string) => send({type: 'status', message})
-        const whisper = await deps.ensureWhisper(status, signal)
-        status('transcribing…')
-        let last = -1
-        const transcript = await deps.transcribe(
-          {whisper, ffmpeg: await deps.findFfmpeg(), file},
-          percent => percent !== last && status(`transcribing… ${(last = percent)}%`),
-          signal,
-        )
-        saved.add(transcript.txt)
-        saved.add(transcript.srt)
-        return transcript
+        // each line once: a tool can report the same percent many times
+        let last: string | undefined
+        const status = (message: string) => message !== last && send({type: 'status', message: (last = message)})
+        const written = await action.run(file, {ffmpeg: await deps.findFfmpeg()}, status, signal)
+        for (const output of written) saved.add(output)
+        return written
       })
     },
 

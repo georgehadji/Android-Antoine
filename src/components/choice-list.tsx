@@ -4,9 +4,10 @@ import {type IndicatorProps, type ItemProps} from 'ink-select-input'
 import type {DownloadChoice} from '../lib/ytdlp.js'
 import {useTheme} from '../theme.js'
 
-const MARKS: Record<DownloadChoice['kind'], string> = {video: '▶ ', audio: '♪ ', captions: '≡ '}
+const MARKS: Partial<Record<string, string>> = {video: '▶ ', audio: '♪ '}
 
-export const choiceLabel = (choice: DownloadChoice) => `${MARKS[choice.kind]}${choice.label}`
+// a plugin's rows (captions…) share one mark
+export const choiceLabel = (choice: DownloadChoice) => `${MARKS[choice.kind] ?? '≡ '}${choice.label}`
 
 export function ChoiceIndicator({isSelected}: IndicatorProps) {
   const theme = useTheme()

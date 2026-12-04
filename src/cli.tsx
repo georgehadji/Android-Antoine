@@ -7,6 +7,7 @@ import {App, type Outcome} from './app.js'
 import {captureFrames} from './lib/click-map.js'
 import {parseArgs} from './lib/args.js'
 import {runHeadless} from './lib/headless.js'
+import {ACTIONS} from './plugins/index.js'
 
 // read at runtime from the shipped package.json so npm version bumps
 // can't drift from a hardcoded constant
@@ -30,8 +31,10 @@ const HELP = `
     --best          download the best quality as mp4, then exit
     --mp3           download audio only as mp3, then exit
     --playlist      with --best/--mp3: every video of a playlist link
-    --transcribe    with --best/--mp3: also write a .txt and .srt transcript
-                    (first use fetches whisper.cpp and a 148 MB speech model)
+${ACTIONS.map(({id, help}) => {
+  const [first, ...rest] = help.split('\n')
+  return [`    ${`--${id}`.padEnd(16)}with --best/--mp3: ${first}`, ...rest.map(line => `${' '.repeat(20)}${line}`)].join('\n')
+}).join('\n')}
     -o, --output <folder>  where to save (default ~/Downloads)
     --theme <mode>  use auto, light, or dark for this run
     -h, --help      show this help
@@ -41,7 +44,10 @@ const HELP = `
   Set ANTOINE_DEBUG=1 to log yt-dlp's output to ~/.antoine/debug.log.
 `
 
-const args = parseArgs(process.argv.slice(2))
+const args = parseArgs(
+  process.argv.slice(2),
+  ACTIONS.map(action => action.id),
+)
 
 if (args.error) {
   console.error(`antoine: ${args.error}\nTry “antoine --help” for usage.`)
@@ -68,7 +74,7 @@ if (args.best || args.mp3) {
   const io = {out: (line: string) => console.log(line), err: (text: string) => process.stderr.write(text), isTTY: Boolean(process.stderr.isTTY)}
   process.exit(
     await runHeadless(
-      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), transcribe: Boolean(args.transcribe), outDir},
+      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), actions: args.actions, outDir},
       io,
       controller.signal,
     ),

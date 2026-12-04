@@ -12,14 +12,15 @@ export type CliArgs = {
   mp3?: true
   /** Download every video of a playlist (scriptable mode only). */
   playlist?: true
-  /** Also write a .txt and .srt transcript beside each file (scriptable mode only). */
-  transcribe?: true
+  /** Plugin actions to run on each saved file, by id (--transcribe…; scriptable mode only). */
+  actions: string[]
   outDir?: string
   error?: string
 }
 
-export function parseArgs(args: string[]): CliArgs {
-  const result: CliArgs = {help: false, version: false}
+/** `actionIds`: the plugins' file actions, each its own --<id> flag. */
+export function parseArgs(args: string[], actionIds: readonly string[] = []): CliArgs {
+  const result: CliArgs = {help: false, version: false, actions: []}
   const positional: string[] = []
 
   for (let index = 0; index < args.length; index++) {
@@ -34,8 +35,8 @@ export function parseArgs(args: string[]): CliArgs {
       result.mp3 = true
     } else if (arg === '--playlist') {
       result.playlist = true
-    } else if (arg === '--transcribe') {
-      result.transcribe = true
+    } else if (arg.startsWith('--') && actionIds.includes(arg.slice(2))) {
+      if (!result.actions.includes(arg.slice(2))) result.actions.push(arg.slice(2))
     } else if (arg === '-o' || arg === '--output') {
       const value = args[++index]
       if (!value) return {...result, error: `${arg} needs a folder`}
@@ -73,6 +74,6 @@ export function parseArgs(args: string[]): CliArgs {
   const scripted = result.best || result.mp3
   if (scripted && !result.initialUrl) return {...result, error: '--best and --mp3 need a url'}
   if (result.playlist && !scripted) return {...result, error: '--playlist needs --best or --mp3'}
-  if (result.transcribe && !scripted) return {...result, error: '--transcribe needs --best or --mp3'}
+  if (result.actions.length > 0 && !scripted) return {...result, error: `--${result.actions[0]} needs --best or --mp3`}
   return result
 }

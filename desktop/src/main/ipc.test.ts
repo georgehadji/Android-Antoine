@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import {BOT_CHECK_MESSAGE, type DownloadOptions} from '../../../src/lib/ytdlp.js'
-import {createHandlers, isMediaFile, type RunEvent, type Transcriber} from './ipc.js'
+import type {FileAction} from '../../../src/plugins/types.js'
+import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 
 // The window is the less-trusted side: these check that nothing it sends gets
 // executed or written as given, using a fake engine (no yt-dlp, no network).
@@ -13,21 +14,27 @@ const CHOICES = [
   {kind: 'audio' as const, label: 'mp3', args: ['-x']},
 ]
 
-function setup(over: Partial<Engine & Transcriber> = {}, cookiesFrom?: string) {
-  const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[], transcribed: [] as unknown[]}
-  const transcriber: Transcriber = {
-    ensureWhisper: async onStatus => {
-      onStatus('first transcription: fetching whisper.cpp… 50%')
-      return {cli: 'C:/managed/whisper-cli.exe', model: 'C:/managed/ggml-base.bin'}
-    },
-    transcribe: async (opts, onProgress) => {
-      log.transcribed.push(opts)
-      onProgress(40)
-      onProgress(40)
-      onProgress(100)
-      return {txt: 'C:/Downloads/a.txt', srt: 'C:/Downloads/a.srt'}
-    },
-  }
+/** A plugin action like Transcribe: works on sound files and writes a .txt and .srt. */
+const fakeAction = (run: FileAction['run']): FileAction => ({
+  id: 'transcribe',
+  label: 'Transcribe',
+  icon: 'captions',
+  help: 'also write a transcript',
+  appliesTo: file => /\.(mp4|mp3)$/i.test(file),
+  run,
+})
+
+function setup(over: Partial<Engine> = {}, cookiesFrom?: string, run?: FileAction['run']) {
+  const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[], ran: [] as unknown[]}
+  const action = fakeAction(
+    run ??
+      (async (file, tools, onStatus) => {
+        log.ran.push({file, tools})
+        onStatus('first transcription: fetching whisper.cpp… 50%')
+        for (const percent of [40, 40, 100]) onStatus(`transcribing… ${percent}%`)
+        return ['C:/Downloads/a.txt', 'C:/Downloads/a.srt']
+      }),
+  )
   const engine: Engine = {
     ensureYtDlp: async () => 'C:/managed/yt-dlp.exe',
     probe: async (_ytdlp, url) => {
@@ -45,7 +52,7 @@ function setup(over: Partial<Engine & Transcriber> = {}, cookiesFrom?: string) {
     addToHistory: url => [url],
     ...over,
   }
-  return {log, handlers: createHandlers({...transcriber, ...engine, outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
+  return {log, handlers: createHandlers({...engine, actions: [action], outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
 }
 
 const noSend = () => {}
@@ -198,43 +205,49 @@ test('only a file this app downloaded may be shown in Explorer', async () => {
   assert.equal(handlers.wasSaved('C:/Windows/System32/cmd.exe'), false)
 })
 
-test('only a saved file with sound is transcribed, with main’s own whisper and ffmpeg', async () => {
+test('a plugin action runs only on a saved file it applies to, with main’s own ffmpeg', async () => {
   const {handlers, log} = setup()
   for (const bad of ['C:/Downloads/a.mp4', 'C:/Windows/win.ini', 42, undefined]) {
-    await assert.rejects(handlers.transcribe('t1', bad, noSend), /Bad request/)
+    await assert.rejects(handlers.runAction('t1', 'transcribe', bad, noSend), /Bad request/)
+    assert.deepEqual(handlers.actionsFor(bad), [])
   }
   const {probeId} = await probed(handlers)
   await handlers.download('d1', probeId, 0, noSend)
+  // the window learns only what draws the button
+  assert.deepEqual(handlers.actionsFor('C:/Downloads/a.mp4'), [{id: 'transcribe', label: 'Transcribe', icon: 'captions'}])
+  for (const unknown of ['translate', '__proto__', 7]) {
+    await assert.rejects(handlers.runAction('t1', unknown, 'C:/Downloads/a.mp4', noSend), /Bad request/)
+  }
   const events: RunEvent[] = []
-  const transcript = await handlers.transcribe('t2', 'C:/Downloads/a.mp4', event => events.push(event))
+  const written = await handlers.runAction('t2', 'transcribe', 'C:/Downloads/a.mp4', event => events.push(event))
 
-  assert.deepEqual(log.transcribed, [
-    {whisper: {cli: 'C:/managed/whisper-cli.exe', model: 'C:/managed/ggml-base.bin'}, ffmpeg: 'C:/ffmpeg.exe', file: 'C:/Downloads/a.mp4'},
-  ])
-  // each percent once, after the setup line
+  assert.deepEqual(log.ran, [{file: 'C:/Downloads/a.mp4', tools: {ffmpeg: 'C:/ffmpeg.exe'}}])
+  // each line once
   assert.deepEqual(
     events.map(event => event.type === 'status' && event.message),
-    ['first transcription: fetching whisper.cpp… 50%', 'transcribing…', 'transcribing… 40%', 'transcribing… 100%'],
+    ['first transcription: fetching whisper.cpp… 50%', 'transcribing… 40%', 'transcribing… 100%'],
   )
-  // the transcript can be opened and dragged, but not transcribed again
-  assert.equal(handlers.wasSaved(transcript.txt), true)
-  assert.equal(handlers.wasSaved(transcript.srt), true)
-  await assert.rejects(handlers.transcribe('t3', transcript.srt, noSend), /Bad request/)
+  // what it wrote can be opened and dragged, but the action does not apply to it
+  assert.deepEqual(written, ['C:/Downloads/a.txt', 'C:/Downloads/a.srt'])
+  for (const file of written) assert.equal(handlers.wasSaved(file), true)
+  assert.deepEqual(handlers.actionsFor('C:/Downloads/a.srt'), [])
+  await assert.rejects(handlers.runAction('t3', 'transcribe', 'C:/Downloads/a.srt', noSend), /Bad request/)
 })
 
-test('a transcription is cancelled by its id, and abortAll stops it', async () => {
+test('a plugin action is cancelled by its id', async () => {
   let seen: AbortSignal | undefined
-  const {handlers} = setup({
-    downloadWithRefresh: async () => 'C:/Downloads/a.mp3',
-    transcribe: (_opts, _progress, signal) =>
+  const {handlers} = setup(
+    {downloadWithRefresh: async () => 'C:/Downloads/a.mp3'},
+    undefined,
+    (_file, _tools, _onStatus, signal) =>
       new Promise((_resolve, reject) => {
         seen = signal
-        signal?.addEventListener('abort', () => reject(new Error('Transcription cancelled.')))
+        signal.addEventListener('abort', () => reject(new Error('Transcription cancelled.')))
       }),
-  })
+  )
   const {probeId} = await probed(handlers)
   await handlers.download('d1', probeId, 1, noSend)
-  const run = handlers.transcribe('t1', 'C:/Downloads/a.mp3', noSend)
+  const run = handlers.runAction('t1', 'transcribe', 'C:/Downloads/a.mp3', noSend)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(handlers.busy(), true)
   handlers.cancel('t1')

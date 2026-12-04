@@ -20,7 +20,11 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS
 
-/** Decorative: every icon sits next to text or on a control with its own label. */
-export function Icon({name, size = 18}: {name: IconName; size?: number}) {
-  return <svg className="i" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{__html: PATHS[name]}} />
+/**
+ * Decorative: every icon sits next to text or on a control with its own label.
+ * A plugin names its icon as a string; one not drawn here gets a plain file.
+ */
+export function Icon({name, size = 18}: {name: IconName | (string & {}); size?: number}) {
+  const path = Object.hasOwn(PATHS, name) ? PATHS[name as IconName] : PATHS['file-video']
+  return <svg className="i" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{__html: path}} />
 }

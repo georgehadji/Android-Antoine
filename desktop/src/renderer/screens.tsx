@@ -5,6 +5,7 @@ import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.
 import type {Platform} from '../../../src/lib/platforms.js'
 import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
+import type {ActionInfo} from '../main/ipc.js'
 import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 import {Icon} from './icons.js'
 import {fileName, folderOf, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
@@ -175,12 +176,9 @@ export function PickingScreen(props: {
 }) {
   const {choices, onPick} = props
   const [selected, setSelected] = useState(0)
-  const indexed = choices.map((choice, index) => ({choice, index}))
-  const groups = [
-    ['Video', indexed.filter(item => item.choice.kind === 'video')],
-    ['Audio', indexed.filter(item => item.choice.kind === 'audio')],
-    ['Captions', indexed.filter(item => item.choice.kind === 'captions')],
-  ] as const
+  // one group per kind, in the order the kinds first appear: video, audio, then the plugins' (captions…)
+  const kinds = [...new Set(choices.map(choice => choice.kind))]
+  const groups = kinds.map(kind => [sentence(kind), choices.flatMap((choice, index) => (choice.kind === kind ? [{choice, index}] : []))] as const)
   // the list is sorted best first; the fallback "best available" row needs no badge
   const best = choices[0]?.kind === 'video' && !choices[0].label.startsWith('best') ? 0 : -1
 
@@ -313,15 +311,15 @@ function FileCard({filepath, className = ''}: {filepath: string; className?: str
   )
 }
 
-type Transcription =
+type ActionRun =
   | {state: 'idle'}
   | {state: 'running'; id: string; status: string}
-  | {state: 'done'; txt: string; srt: string}
+  | {state: 'done'; files: string[]}
   | {state: 'error'; message: string}
 
-/** Turns the saved file into a .txt and .srt beside it, on request; leaving the screen cancels it. */
-function TranscribePanel({filepath}: {filepath: string}) {
-  const [run, setRun] = useState<Transcription>({state: 'idle'})
+/** One plugin action on the saved file (Transcribe…), on request; leaving the screen cancels it. */
+function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string}) {
+  const [run, setRun] = useState<ActionRun>({state: 'idle'})
   const running = run.state === 'running' ? run.id : undefined
   useEffect(() => (running ? () => window.antoine.cancel(running) : undefined), [running])
 
@@ -329,18 +327,19 @@ function TranscribePanel({filepath}: {filepath: string}) {
     const id = crypto.randomUUID()
     setRun({state: 'running', id, status: 'Starting…'})
     window.antoine
-      .transcribe(id, filepath, status => setRun(now => (now.state === 'running' && now.id === id ? {...now, status} : now)))
+      .runAction(id, action.id, filepath, status => setRun(now => (now.state === 'running' && now.id === id ? {...now, status} : now)))
       .then(
-        ({txt, srt}) => setRun(now => (now.state === 'running' && now.id === id ? {state: 'done', txt, srt} : now)),
+        files => setRun(now => (now.state === 'running' && now.id === id ? {state: 'done', files} : now)),
         (error: Error) => setRun(now => (now.state === 'running' && now.id === id ? {state: 'error', message: error.message} : now)),
       )
   }
 
   if (run.state === 'done') {
+    const [first, ...rest] = run.files
     return (
       <>
-        <FileCard filepath={run.txt} className="follow" />
-        <p className="caption-text hint">Subtitles too: {fileName(run.srt)}</p>
+        {first && <FileCard filepath={first} className="follow" />}
+        {rest.length > 0 && <p className="caption-text hint">Also saved: {rest.map(fileName).join(', ')}</p>}
       </>
     )
   }
@@ -352,7 +351,7 @@ function TranscribePanel({filepath}: {filepath: string}) {
         <div
           className={percent === undefined ? 'bar thin indeterminate' : 'bar thin'}
           role="progressbar"
-          aria-label="Transcription progress"
+          aria-label={`${action.label} progress`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -373,15 +372,23 @@ function TranscribePanel({filepath}: {filepath: string}) {
         </p>
       )}
       <button className="pill small" onClick={start}>
-        <Icon name="captions" size={16} />
-        {run.state === 'error' ? 'Try again' : 'Transcribe'}
+        <Icon name={action.icon} size={16} />
+        {run.state === 'error' ? 'Try again' : action.label}
       </button>
     </div>
   )
 }
 
 export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
-  const hasSound = !/\.(srt|txt)$/i.test(filepath)
+  // main decides which plugin actions apply to this file
+  const [actions, setActions] = useState<ActionInfo[]>([])
+  useEffect(() => {
+    let live = true
+    window.antoine.actions(filepath).then(found => live && setActions(found), () => {})
+    return () => {
+      live = false
+    }
+  }, [filepath])
   return (
     <>
       <div className="mark ok" aria-hidden="true">
@@ -390,7 +397,9 @@ export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: 
       <h1 className="title1">Saved</h1>
       <FileCard filepath={filepath} />
       <p className="caption-text hint">Drag the file anywhere to share it.</p>
-      {hasSound && <TranscribePanel filepath={filepath} />}
+      {actions.map(action => (
+        <ActionPanel key={action.id} action={action} filepath={filepath} />
+      ))}
       <div className="grow" />
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another

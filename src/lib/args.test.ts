@@ -18,6 +18,7 @@ test('parses a url and a spaced theme option without confusing the value for the
   assert.deepEqual(parseArgs(['--theme', 'light', 'https://example.com/video']), {
     help: false,
     version: false,
+    actions: [],
     themeMode: 'light',
     initialUrl: 'https://example.com/video',
   })
@@ -27,6 +28,7 @@ test('parses an equals-style theme option after the url', () => {
   assert.deepEqual(parseArgs(['https://example.com/video', '--theme=dark']), {
     help: false,
     version: false,
+    actions: [],
     themeMode: 'dark',
     initialUrl: 'https://example.com/video',
   })
@@ -37,6 +39,7 @@ test('parses scriptable flags and the output folder', () => {
   assert.deepEqual(parseArgs(['--best', '-o', 'out', url]), {
     help: false,
     version: false,
+    actions: [],
     best: true,
     outDir: 'out',
     initialUrl: url,
@@ -44,6 +47,7 @@ test('parses scriptable flags and the output folder', () => {
   assert.deepEqual(parseArgs([url, '--mp3', '--playlist', '--output=songs']), {
     help: false,
     version: false,
+    actions: [],
     mp3: true,
     playlist: true,
     outDir: 'songs',
@@ -56,8 +60,11 @@ test('rejects flag combinations that cannot work', () => {
   assert.match(parseArgs(['--best', '--mp3', url]).error ?? '', /not both/)
   assert.match(parseArgs(['--best']).error ?? '', /need a url/)
   assert.match(parseArgs(['--playlist', url]).error ?? '', /needs --best or --mp3/)
-  assert.match(parseArgs(['--transcribe', url]).error ?? '', /--transcribe needs --best or --mp3/)
-  assert.equal(parseArgs(['--mp3', '--transcribe', url]).transcribe, true)
+  // a plugin's action is a flag only when the plugin is registered
+  const actions = ['transcribe', 'translate']
+  assert.match(parseArgs(['--transcribe', url], actions).error ?? '', /--transcribe needs --best or --mp3/)
+  assert.deepEqual(parseArgs(['--mp3', '--transcribe', '--translate', '--transcribe', url], actions).actions, ['transcribe', 'translate'])
+  assert.match(parseArgs(['--mp3', '--transcribe', url]).error ?? '', /unknown option/)
   assert.match(parseArgs(['-o']).error ?? '', /needs a folder/)
   assert.match(parseArgs(['--output=']).error ?? '', /needs a folder/)
 })

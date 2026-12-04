@@ -2,8 +2,8 @@ import {spawn} from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {debug} from './debug.js'
-import type {Whisper} from './provision.js'
+import {debug} from '../../lib/debug.js'
+import type {Whisper} from './install.js'
 
 export type Transcript = {txt: string; srt: string}
 

@@ -1,6 +1,6 @@
+import {ACTIONS, type FileAction} from '../plugins/index.js'
 import {formatSpeed} from './format.js'
-import {ensureWhisper, ensureYtDlp, findFfmpeg} from './provision.js'
-import {transcribe} from './whisper.js'
+import {ensureYtDlp, findFfmpeg} from './provision.js'
 import {BEST_CHOICE, download, MP3_CHOICE, type DownloadProgress} from './ytdlp.js'
 
 export type HeadlessOptions = {
@@ -65,11 +65,12 @@ export type HeadlessIo = {
   isTTY: boolean
 }
 
-/** The whole scriptable run: provision, download, report. Returns the exit code instead of exiting. */
+/** The whole scriptable run: provision, download, then each requested plugin action, report. Returns the exit code instead of exiting. */
 export async function runHeadless(
-  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'> & {transcribe?: boolean},
+  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'> & {actions?: string[]},
   io: HeadlessIo,
   signal: AbortSignal,
+  actions: readonly FileAction[] = ACTIONS,
 ): Promise<number> {
   try {
     const status = (message: string) => io.err(`${message}\n`)
@@ -82,17 +83,18 @@ export async function runHeadless(
     )
     if (io.isTTY) io.err('\r\x1b[K')
     for (const file of report.files) io.out(file)
-    if (request.transcribe) {
-      const whisper = await ensureWhisper(status, signal)
-      for (const file of report.files) {
-        const transcript = await transcribe(
-          {whisper, ffmpeg: ffmpegLocation, file},
-          percent => io.isTTY && io.err(`\r\x1b[Ktranscribing… ${percent}%`),
-          signal,
-        )
+    // a terminal redraws one line; a pipe or log gets each step once, not every percent
+    const actionStatus = (message: string) => {
+      if (io.isTTY) io.err(`\r\x1b[K${message}`)
+      else if (!/\d%$/.test(message)) io.err(`${message}\n`)
+    }
+    for (const id of request.actions ?? []) {
+      const action = actions.find(candidate => candidate.id === id)
+      if (!action) throw new Error(`unknown action “${id}”`)
+      for (const file of report.files.filter(action.appliesTo)) {
+        const written = await action.run(file, {ffmpeg: ffmpegLocation}, actionStatus, signal)
         if (io.isTTY) io.err('\r\x1b[K')
-        io.out(transcript.txt)
-        io.out(transcript.srt)
+        for (const output of written) io.out(output)
       }
     }
     if (report.warning) {

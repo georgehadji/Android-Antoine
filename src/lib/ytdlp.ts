@@ -121,8 +121,11 @@ export async function probe(ytdlp: string, url: string, signal?: AbortSignal, co
 
 export type DownloadChoice = {
   label: string
-  kind: 'video' | 'audio' | 'captions'
+  /** The picker's group: video and audio are the core's; a plugin names its own ("captions"). */
+  kind: 'video' | 'audio' | (string & {})
   args: string[]
+  /** yt-dlp's output template, when the file name should differ from a video's. */
+  template?: string
 }
 
 const MAX_VIDEO_CHOICES = 8
@@ -175,52 +178,7 @@ export function buildChoices(info: VideoInfo): DownloadChoice[] {
   const audioSizeLabel = audioSize ? ` · ~${formatBytes(audioSize)}` : ''
   choices.push({...MP3_CHOICE, label: `audio only · mp3${audioSizeLabel}`})
 
-  const captions = captionsChoice(info)
-  if (captions) choices.push(captions)
-
   return choices
-}
-
-/** --sub-langs takes regular expressions; a language key is matched as written. */
-const exactly = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/**
- * The captions in the video's own language, as an .srt next to where the video
- * would go: the uploader's track if there is one, else the site's speech
- * recognition of the original audio (YouTube keys it `<lang>-orig`; its other
- * automatic tracks are machine translations), else the uploader's first track.
- */
-export function captionsChoice(info: VideoInfo): DownloadChoice | undefined {
-  const own = Object.keys(info.subtitles ?? {}).filter(key => key !== 'live_chat')
-  const auto = Object.keys(info.automatic_captions ?? {})
-  // by primary subtag: the video can say "en-US" while its track is keyed "en" (or "en-eEY6OEpapPo")
-  const lang = info.language?.split('-')[0]
-  const inLanguage = (key: string) => key.split('-')[0] === lang
-  const ownInLanguage = own.find(inLanguage)
-  const autoOriginal =
-    auto.find(key => key.endsWith('-orig') && inLanguage(key)) ?? auto.find(key => key.endsWith('-orig')) ?? auto.find(key => key === lang)
-  const [key, automatic] = ownInLanguage ? [ownInLanguage, false] : autoOriginal ? [autoOriginal, true] : [own[0], false]
-  if (!key) return undefined
-  // keys can be opaque ("en-eEY6OEpapPo"); the site's track name reads better ("English")
-  const track = ((automatic ? info.automatic_captions : info.subtitles)?.[key] as {name?: unknown}[] | undefined)?.[0]?.name
-  const language = typeof track === 'string' && track ? stripControlChars(track).replace(/ \(Original\)$/, '') : key.replace(/-orig$/, '')
-  return {
-    kind: 'captions',
-    label: `${automatic ? 'auto captions' : 'captions'} · srt · ${language}`,
-    args: [
-      '--skip-download',
-      automatic ? '--write-auto-subs' : '--write-subs',
-      '--sub-langs',
-      exactly(key),
-      // YouTube serves srt itself; anything else is converted (needs ffmpeg)
-      '--sub-format',
-      'srt/best',
-      '--convert-subs',
-      'srt',
-      // an existing copy is skipped with no path printed, which would read as a failure
-      '--force-overwrites',
-    ],
-  }
 }
 
 function scoreVideo(f: RawFormat): number {
@@ -255,8 +213,7 @@ export type DownloadHandlers = {
 // qualities) must not share a name, or yt-dlp skips the download and hands
 // back the old file. The height part drops out for audio.
 const OUTPUT_TEMPLATE = '%(title).60s [%(id)s]%(height& {}p|)s.%(ext)s'
-// captions alone: yt-dlp still picks a video format, whose height would land in the name
-const CAPTIONS_TEMPLATE = '%(title).60s [%(id)s].%(ext)s'
+// a captions run (--skip-download) prints no final path, only this line
 const SUBTITLES_LINE = '[info] Writing video subtitles to: '
 
 /** Cached media urls expire; only these statuses mean "fetch fresh info and retry". */
@@ -405,7 +362,7 @@ export function downloadArgs(opts: DownloadOptions): string[] {
     '--no-simulate',
     '-o',
     // a literal % in the folder name must not start a template field (%% is a literal %)
-    path.join(opts.outDir.replaceAll('%', '%%'), opts.choice.kind === 'captions' ? CAPTIONS_TEMPLATE : OUTPUT_TEMPLATE),
+    path.join(opts.outDir.replaceAll('%', '%%'), opts.choice.template ?? OUTPUT_TEMPLATE),
   ]
   if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
   args.push(...cookieArgs(opts.cookiesFromBrowser))

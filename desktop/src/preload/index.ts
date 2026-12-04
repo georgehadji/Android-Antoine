@@ -1,7 +1,6 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from '../main/channels.js'
-import type {ProbeReply, RunEvent} from '../main/ipc.js'
-import type {Transcript} from '../../../src/lib/whisper.js'
+import type {ActionInfo, ProbeReply, RunEvent} from '../main/ipc.js'
 import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 
 type Reply<T> = {ok: true; value: T} | {ok: false; message: string}
@@ -31,9 +30,11 @@ const api = {
   probe: (id: string, url: string) => call<ProbeReply>(INVOKE.probe, id, url),
   download: (id: string, probeId: string, choiceIndex: number, onEvent: (event: RunEvent) => void) =>
     withEvents(id, onEvent, () => call<string>(INVOKE.download, id, probeId, choiceIndex)),
-  /** Transcribe a file this app saved into a .txt and .srt beside it; status lines read like "transcribing… 42%". */
-  transcribe: (id: string, file: string, onStatus: (message: string) => void) =>
-    withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<Transcript>(INVOKE.transcribe, id, file)),
+  /** The plugin actions for a file this app saved (Transcribe…). */
+  actions: (file: string) => call<ActionInfo[]>(INVOKE.actions, file),
+  /** Run one on that file; resolves with the files it wrote, the one to show first. Status lines read like "transcribing… 42%". */
+  runAction: (id: string, actionId: string, file: string, onStatus: (message: string) => void) =>
+    withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<string[]>(INVOKE.runAction, id, actionId, file)),
   cancel: (id: string) => send(SEND.cancel, id),
   discard: (probeId: string) => send(SEND.discard, probeId),
   history: () => call<string[]>(INVOKE.history),

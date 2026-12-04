@@ -11,7 +11,7 @@ import test from 'node:test'
 // never fires and download() never settles (seen with the real binary against a
 // server that went silent). The fix is to kill the whole tree with taskkill /T,
 // so the contract tested here is: a stalled run asks taskkill for the child's tree.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-tree-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-tree-'))
 const fake = path.join(dir, 'fake-ytdlp.cjs')
 fs.writeFileSync(
   fake,

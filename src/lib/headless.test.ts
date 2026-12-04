@@ -7,7 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 // stand-in for yt-dlp: prints two finished files, then exits with FAKE_EXIT
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-headless-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-headless-'))
 const fake = path.join(dir, 'fake-ytdlp.cjs')
 fs.writeFileSync(
   fake,
@@ -24,13 +24,13 @@ cp.spawn = ((cmd: string, args: string[], opts: never) => {
   return realSpawn(process.execPath, [fake], opts)
 }) as typeof cp.spawn
 syncBuiltinESMExports()
-const {yoinkHeadless, formatProgress} = await import('./headless.js')
+const {downloadHeadless, formatProgress} = await import('./headless.js')
 
 const base = {ytdlp: 'unused', url: 'https://example.test/v', outDir: dir}
 
 test('a single best-video run asks yt-dlp for one video and reports every file it printed', async () => {
   process.env.FAKE_EXIT = '0'
-  const report = await yoinkHeadless({...base, audio: false, playlist: false})
+  const report = await downloadHeadless({...base, audio: false, playlist: false})
   assert.deepEqual(report.files, [path.join(dir, 'a.mp4'), path.join(dir, 'b.mp4')])
   assert.equal(report.warning, undefined)
   const args = calls.at(-1)!
@@ -40,7 +40,7 @@ test('a single best-video run asks yt-dlp for one video and reports every file i
 
 test('a playlist mp3 run extracts audio, and keeps the files when some videos fail', async () => {
   process.env.FAKE_EXIT = '1'
-  const report = await yoinkHeadless({...base, audio: true, playlist: true})
+  const report = await downloadHeadless({...base, audio: true, playlist: true})
   assert.equal(report.files.length, 2)
   assert.match(report.warning ?? '', /some videos failed/)
   const args = calls.at(-1)!
@@ -50,7 +50,7 @@ test('a playlist mp3 run extracts audio, and keeps the files when some videos fa
 
 test('a single-video run that exits non-zero still fails', async () => {
   process.env.FAKE_EXIT = '1'
-  await assert.rejects(yoinkHeadless({...base, audio: false, playlist: false}), /yt-dlp exit code 1/)
+  await assert.rejects(downloadHeadless({...base, audio: false, playlist: false}), /yt-dlp exit code 1/)
   fs.rmSync(dir, {recursive: true, force: true})
 })
 

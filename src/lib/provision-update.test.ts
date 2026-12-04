@@ -10,8 +10,8 @@ import test from 'node:test'
 import {TRUSTED_KEYS} from './release-signature.js'
 import {signDetached} from './sign-for-test.js'
 
-const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-update-'))
-process.env.YOINKS_BIN_DIR = binDir
+const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-update-'))
+process.env.ANTOINE_BIN_DIR = binDir
 process.env.PATH = '' // the stand-in below is the only yt-dlp
 const local = path.join(binDir, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
 

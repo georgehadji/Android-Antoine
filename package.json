@@ -1,10 +1,10 @@
 {
-  "name": "yoinks",
+  "name": "antoine-dl",
   "version": "0.3.1",
-  "description": "yoink any video from YouTube, X, Instagram, Threads & 1800+ sites — right from your terminal. paste. yoink. done.",
+  "description": "Antoine downloads any video from YouTube, X, Instagram, Threads & 1800+ sites, right from your terminal. paste. pick. done.",
   "type": "module",
   "bin": {
-    "yoinks": "dist/cli.js"
+    "antoine": "dist/cli.js"
   },
   "files": [
     "dist"
@@ -50,10 +50,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/georgehadji/Downloader.git"
+    "url": "git+https://github.com/georgehadji/Antoine.git"
   },
-  "homepage": "https://github.com/georgehadji/Downloader#readme",
+  "homepage": "https://github.com/georgehadji/Antoine#readme",
   "bugs": {
-    "url": "https://github.com/georgehadji/Downloader/issues"
+    "url": "https://github.com/georgehadji/Antoine/issues"
   }
 }

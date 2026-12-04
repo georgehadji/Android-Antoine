@@ -15,7 +15,7 @@ const urlArgument = (argv: string[]) => argv.find(arg => isProbablyUrl(arg))
 const fromOurWindow = (event: IpcMainEvent | IpcMainInvokeEvent) => Boolean(win) && event.sender === win!.webContents
 
 const emitter = (event: IpcMainInvokeEvent, id: unknown) => (payload: RunEvent) => {
-  if (!event.sender.isDestroyed()) event.sender.send(`yoinks:event:${String(id)}`, payload)
+  if (!event.sender.isDestroyed()) event.sender.send(`antoine:event:${String(id)}`, payload)
 }
 
 /** Replies are {ok, value} or {ok, message}, so the window gets our error text and not Electron's wrapper. */
@@ -37,15 +37,15 @@ function listen(channel: string, work: (...args: unknown[]) => void) {
 }
 
 function registerIpc() {
-  handle('yoinks:initial-url', () => urlArgument(process.argv))
-  handle('yoinks:ensure', (event, id) => handlers.ensure(id, emitter(event, id)))
-  handle('yoinks:probe', (_event, id, url) => handlers.probe(id, url))
-  handle('yoinks:download', (event, id, probeId, index) => handlers.download(id, probeId, index, emitter(event, id)))
-  handle('yoinks:history', () => handlers.history())
-  handle('yoinks:remember', (_event, url) => handlers.remember(url))
-  listen('yoinks:cancel', id => handlers.cancel(id))
-  listen('yoinks:discard', probeId => handlers.discard(probeId))
-  listen('yoinks:show', file => {
+  handle('antoine:initial-url', () => urlArgument(process.argv))
+  handle('antoine:ensure', (event, id) => handlers.ensure(id, emitter(event, id)))
+  handle('antoine:probe', (_event, id, url) => handlers.probe(id, url))
+  handle('antoine:download', (event, id, probeId, index) => handlers.download(id, probeId, index, emitter(event, id)))
+  handle('antoine:history', () => handlers.history())
+  handle('antoine:remember', (_event, url) => handlers.remember(url))
+  listen('antoine:cancel', id => handlers.cancel(id))
+  listen('antoine:discard', probeId => handlers.discard(probeId))
+  listen('antoine:show', file => {
     if (handlers.wasSaved(file)) shell.showItemInFolder(file)
   })
 }
@@ -57,7 +57,7 @@ function createWindow() {
     minWidth: 420,
     minHeight: 520,
     show: false,
-    title: 'yoinks',
+    title: 'Antoine',
     titleBarStyle: 'hidden',
     titleBarOverlay: {color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#ffffff' : '#000000', height: 36},
     backgroundMaterial: 'mica', // Windows 11 22H2+; older Windows ignores it
@@ -93,7 +93,7 @@ if (!app.requestSingleInstanceLock()) {
     if (win.isMinimized()) win.restore()
     win.focus()
     const url = urlArgument(argv)
-    if (url) win.webContents.send('yoinks:open-url', url)
+    if (url) win.webContents.send('antoine:open-url', url)
   })
   app.on('window-all-closed', () => app.quit())
   // stop yt-dlp, remove its partial files and release info files before the process exits
@@ -105,7 +105,7 @@ if (!app.requestSingleInstanceLock()) {
     void handlers.abortAll().finally(() => app.quit())
   })
   void app.whenReady().then(() => {
-    app.setAppUserModelId('com.yoinks.app')
+    app.setAppUserModelId('com.antoine.app')
     registerIpc()
     createWindow()
   })

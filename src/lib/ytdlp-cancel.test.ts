@@ -8,7 +8,7 @@ import test from 'node:test'
 
 // stand-in for yt-dlp. CANCEL_MODE=playlist: video 1 is finished and printed, video 2 is
 // mid-download. CANCEL_MODE=single: one video, mid-download, nothing finished yet.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-cancel-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-cancel-'))
 const done = path.join(dir, 'one.mp4')
 const partial = path.join(dir, 'two.mp4')
 const fake = path.join(dir, 'fake-ytdlp.cjs')

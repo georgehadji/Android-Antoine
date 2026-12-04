@@ -5,16 +5,16 @@ import path from 'node:path'
 import test from 'node:test'
 import {debug} from './debug.js'
 
-test('debug writes only when YOINKS_DEBUG is set', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-debug-'))
+test('debug writes only when ANTOINE_DEBUG is set', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-debug-'))
   const file = path.join(dir, 'sub', 'debug.log')
-  process.env.YOINKS_DEBUG_FILE = file
+  process.env.ANTOINE_DEBUG_FILE = file
 
-  delete process.env.YOINKS_DEBUG
+  delete process.env.ANTOINE_DEBUG
   debug('silent')
   assert.equal(fs.existsSync(file), false)
 
-  process.env.YOINKS_DEBUG = '1'
+  process.env.ANTOINE_DEBUG = '1'
   debug('first')
   debug('second')
   assert.match(fs.readFileSync(file, 'utf8'), /first\n.*second\n$/s)

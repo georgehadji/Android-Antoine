@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type {Engine} from '../../../src/lib/use-yoink-flow.js'
+import type {Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadOptions} from '../../../src/lib/ytdlp.js'
 import {createHandlers} from './ipc.js'
 

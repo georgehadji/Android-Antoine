@@ -1,8 +1,8 @@
 {
-  "name": "yoinks-desktop",
+  "name": "antoine-desktop",
   "private": true,
   "version": "0.3.1",
-  "description": "yoinks as a Windows app",
+  "description": "Antoine as a Windows app",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {

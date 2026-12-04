@@ -3,7 +3,7 @@ import {PassThrough} from 'node:stream'
 import test from 'node:test'
 import {render, Text} from 'ink'
 import React from 'react'
-import {useYoinkFlow, type Engine} from './use-yoink-flow.js'
+import {useDownloadFlow, type Engine} from './use-download-flow.js'
 
 // The flow takes its I/O as an Engine, so the whole state machine runs here
 // against fakes: no terminal, no yt-dlp, no network.
@@ -29,9 +29,9 @@ function setup(over: Partial<Engine> = {}, props: {playlistMessage?: string} = {
     },
     ...over,
   }
-  const current: {flow?: ReturnType<typeof useYoinkFlow>} = {}
+  const current: {flow?: ReturnType<typeof useDownloadFlow>} = {}
   function Harness() {
-    current.flow = useYoinkFlow({engine, outDir: '/out', onOutcome: outcome => log.outcomes.push(outcome), ...props})
+    current.flow = useDownloadFlow({engine, outDir: '/out', onOutcome: outcome => log.outcomes.push(outcome), ...props})
     return React.createElement(Text, null, current.flow.phase.name)
   }
   const stdout = Object.assign(new PassThrough(), {isTTY: true, columns: 80, rows: 24})

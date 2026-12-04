@@ -5,7 +5,7 @@ import './style.css'
 
 // neither is worth a blank window: without them the app starts empty
 const [initialUrl] = await Promise.all([
-  window.yoinks.initialUrl().catch(() => undefined),
+  window.antoine.initialUrl().catch(() => undefined),
   loadHistoryFromMain().catch(() => {}),
 ])
 

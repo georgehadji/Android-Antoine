@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const NAME = /^yoinks-info-\d+-\d+\.json$/
+const NAME = /^(antoine|yoinks)-info-\d+-\d+\.json$/ // yoinks: files left by the app's old name
 
 // info files this run wrote; the exit handler is the backstop for paths that
 // never reach discardInfoJson (ctrl-c, crash)
@@ -21,7 +21,7 @@ process.on('exit', () => {
 
 /** Write the raw `-J` output where a later download can load it with --load-info-json. */
 export async function saveInfoJson(json: string): Promise<string> {
-  const file = path.join(os.tmpdir(), `yoinks-info-${process.pid}-${Date.now()}.json`)
+  const file = path.join(os.tmpdir(), `antoine-info-${process.pid}-${Date.now()}.json`)
   infoFiles.add(file)
   // 0600: the info holds signed media urls, no reason for other users to read it
   await fs.writeFile(file, json, {mode: 0o600})

@@ -3,13 +3,13 @@ import os from 'node:os'
 import path from 'node:path'
 
 /**
- * Opt-in diagnostics: `YOINKS_DEBUG=1 yoinks …` appends yt-dlp's command line,
- * exit code and full stderr to ~/.yoinks/debug.log (or $YOINKS_DEBUG_FILE).
+ * Opt-in diagnostics: `ANTOINE_DEBUG=1 antoine …` appends yt-dlp's command line,
+ * exit code and full stderr to ~/.antoine/debug.log (or $ANTOINE_DEBUG_FILE).
  * A file, not stderr: the TUI owns the terminal.
  */
 export function debug(message: string): void {
-  if (!process.env.YOINKS_DEBUG) return
-  const file = process.env.YOINKS_DEBUG_FILE ?? path.join(os.homedir(), '.yoinks', 'debug.log')
+  if (!process.env.ANTOINE_DEBUG) return
+  const file = process.env.ANTOINE_DEBUG_FILE ?? path.join(os.homedir(), '.antoine', 'debug.log')
   try {
     fs.mkdirSync(path.dirname(file), {recursive: true})
     fs.appendFileSync(file, `${new Date().toISOString()} ${message}\n`)

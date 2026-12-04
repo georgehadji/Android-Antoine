@@ -1,16 +1,16 @@
 #!/bin/sh
-# yoinks installer for macOS and Linux:
-#   curl -fsSL https://raw.githubusercontent.com/georgehadji/Downloader/main/install.sh | sh
-# Clones the repo to ~/.yoinks/app, builds it, and links a `yoinks` command.
+# Antoine installer for macOS and Linux:
+#   curl -fsSL https://raw.githubusercontent.com/georgehadji/Antoine/main/install.sh | sh
+# Clones the repo to ~/.antoine/app, builds it, and links an `antoine` command.
 # Re-run it to update. Windows: use `npm install` + `npm link` (see README).
 set -eu
 
-REPO="${YOINKS_REPO:-https://github.com/georgehadji/Downloader.git}"
-DIR="${YOINKS_HOME:-$HOME/.yoinks}/app"
-BIN="${YOINKS_BIN:-$HOME/.local/bin}"
+REPO="${ANTOINE_REPO:-https://github.com/georgehadji/Antoine.git}"
+DIR="${ANTOINE_HOME:-$HOME/.antoine}/app"
+BIN="${ANTOINE_BIN:-$HOME/.local/bin}"
 
 fail() {
-  echo "yoinks: $1" >&2
+  echo "antoine: $1" >&2
   exit 1
 }
 
@@ -22,10 +22,10 @@ major=$(node -p 'process.versions.node.split(".")[0]')
 [ "$major" -ge 22 ] || fail "Node 22 or newer is required (found $(node -v))"
 
 if [ -d "$DIR/.git" ]; then
-  echo "updating yoinks…"
+  echo "updating Antoine…"
   git -C "$DIR" pull --ff-only --quiet
 else
-  echo "downloading yoinks…"
+  echo "downloading Antoine…"
   mkdir -p "$(dirname "$DIR")"
   git clone --depth 1 --quiet "$REPO" "$DIR"
 fi
@@ -38,9 +38,9 @@ npm run build --silent
 mkdir -p "$BIN"
 # a wrapper, not a symlink: the bundle resolves node_modules next to itself,
 # and some shells (Git Bash) turn `ln -s` into a plain copy
-printf '#!/bin/sh\nexec node "%s" "$@"\n' "$DIR/dist/cli.js" >"$BIN/yoinks"
-chmod +x "$BIN/yoinks"
-echo "installed: $BIN/yoinks"
+printf '#!/bin/sh\nexec node "%s" "$@"\n' "$DIR/dist/cli.js" >"$BIN/antoine"
+chmod +x "$BIN/antoine"
+echo "installed: $BIN/antoine"
 
 case ":$PATH:" in
   *":$BIN:"*) ;;

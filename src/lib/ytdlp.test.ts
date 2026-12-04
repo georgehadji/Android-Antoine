@@ -74,13 +74,13 @@ test('parseDownloadLine: progress lines, with NA fields and the next file resett
   assert.equal(parseDownloadLine(state, '[info] abc: Downloading 1 format(s): 137+140'), undefined)
   assert.equal(state.totalParts, 2)
 
-  const first = parseDownloadLine(state, 'YOINK|500|1000|NA|250.5|4')
+  const first = parseDownloadLine(state, 'ANTOINE|500|1000|NA|250.5|4')
   assert.deepEqual(first, {
     kind: 'progress',
     progress: {downloadedBytes: 500, totalBytes: 1000, speed: 250.5, eta: 4, part: 0, totalParts: 2},
   })
   // audio file starts: byte counter drops, estimate used when total is NA
-  const next = parseDownloadLine(state, 'YOINK|10|NA|900|NA|NA')
+  const next = parseDownloadLine(state, 'ANTOINE|10|NA|900|NA|NA')
   assert.equal(next?.kind === 'progress' && next.progress.part, 1)
   assert.equal(next?.kind === 'progress' && next.progress.totalBytes, 900)
 })
@@ -105,7 +105,7 @@ test('parseDownloadLine tracks the run phase so silence limits fit what yt-dlp i
   assert.equal(state.phase, 'downloading')
   parseDownloadLine(state, '[FixupM3u8] Fixing MPEG-TS in MP4 container')
   assert.equal(state.phase, 'processing')
-  parseDownloadLine(state, 'YOINK|1|2|NA|NA|NA')
+  parseDownloadLine(state, 'ANTOINE|1|2|NA|NA|NA')
   assert.equal(state.phase, 'downloading')
   assert.deepEqual(parseDownloadLine(state, '[Merger] Merging formats into "/tmp/a.mp4"'), {kind: 'processing'})
   assert.equal(state.phase, 'processing')

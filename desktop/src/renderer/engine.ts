@@ -1,4 +1,4 @@
-import type {Engine} from '../../../src/lib/use-yoink-flow.js'
+import type {Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
 
 /**
@@ -12,7 +12,7 @@ let history: string[] = []
 
 /** The flow reads history synchronously on mount, so fetch it before rendering. */
 export async function loadHistoryFromMain() {
-  history = await window.yoinks.history()
+  history = await window.antoine.history()
 }
 
 /** Runs `work` under a fresh id; aborting the flow's signal cancels it in main. */
@@ -20,17 +20,17 @@ function cancellable<T>(signal: AbortSignal | undefined, work: (id: string) => P
   // an 'abort' that already happened fires no event, so never start that run in main
   if (signal?.aborted) return Promise.reject(new Error('Cancelled.'))
   const id = crypto.randomUUID()
-  const cancel = () => window.yoinks.cancel(id)
+  const cancel = () => window.antoine.cancel(id)
   signal?.addEventListener('abort', cancel, {once: true})
   return work(id).finally(() => signal?.removeEventListener('abort', cancel))
 }
 
 export const ipcEngine: Engine = {
-  ensureYtDlp: (onStatus, signal) => cancellable(signal, id => window.yoinks.ensure(id, onStatus)).then(() => 'main'),
+  ensureYtDlp: (onStatus, signal) => cancellable(signal, id => window.antoine.ensure(id, onStatus)).then(() => 'main'),
 
   probe: (_ytdlp, url, signal) =>
     cancellable(signal, async id => {
-      const {probeId, info, choices} = await window.yoinks.probe(id, url)
+      const {probeId, info, choices} = await window.antoine.probe(id, url)
       choicesByInfo.set(info, choices)
       choicesByProbe.set(probeId, choices)
       return {info, infoJsonPath: probeId}
@@ -42,7 +42,7 @@ export const ipcEngine: Engine = {
     const probeId = opts.infoJsonPath ?? ''
     const index = choicesByProbe.get(probeId)?.indexOf(opts.choice) ?? -1
     return cancellable(signal, id =>
-      window.yoinks.download(id, probeId, index, event => {
+      window.antoine.download(id, probeId, index, event => {
         if (event.type === 'progress') handlers.onProgress(event.progress)
         else if (event.type === 'processing') handlers.onProcessing()
         else if (event.type === 'refresh') handlers.onRefresh?.()
@@ -54,14 +54,14 @@ export const ipcEngine: Engine = {
 
   discardInfoJson: async probeId => {
     choicesByProbe.delete(probeId)
-    window.yoinks.discard(probeId)
+    window.antoine.discard(probeId)
   },
 
   loadHistory: () => history,
 
   addToHistory: url => {
     history = [url, ...history.filter(entry => entry !== url)]
-    void window.yoinks.remember(url).then(saved => (history = saved))
+    void window.antoine.remember(url).then(saved => (history = saved))
     return history
   },
 }

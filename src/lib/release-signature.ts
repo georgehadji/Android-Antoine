@@ -29,7 +29,7 @@ export const YT_DLP_KEY: KeyMaterial = {
   e: 'AQAB',
 }
 
-// An array so a new Yoinks release can trust the next key before yt-dlp switches to it.
+// An array so a new Antoine release can trust the next key before yt-dlp switches to it.
 // Tests push a generated key here; code in this process could already do anything, so that is no new risk.
 export const TRUSTED_KEYS: TrustedKey[] = [
   {fingerprint: fingerprintOf(YT_DLP_KEY), key: createPublicKey({key: {kty: 'RSA', n: YT_DLP_KEY.n, e: YT_DLP_KEY.e}, format: 'jwk'})},

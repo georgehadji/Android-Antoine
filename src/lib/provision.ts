@@ -11,7 +11,7 @@ import {withTimeout} from './timeout.js'
 import {skipJsRuntimes} from './ytdlp.js'
 
 // env override exists so tests can install into a temp dir instead of the real home
-const YOINKS_DIR = process.env.YOINKS_BIN_DIR ?? path.join(os.homedir(), '.yoinks', 'bin')
+const ANTOINE_DIR = process.env.ANTOINE_BIN_DIR ?? path.join(os.homedir(), '.antoine', 'bin')
 const RELEASE_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download'
 
 /** The standalone release binary for this machine, or undefined when the release has none (e.g. 32-bit ARM ships only a zip). */
@@ -92,7 +92,7 @@ export async function ensureYtDlp(onStatus: (message: string) => void, signal?: 
 }
 
 async function ensureManagedYtDlp(onStatus: (message: string) => void, signal?: AbortSignal): Promise<string> {
-  const local = path.join(YOINKS_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
+  const local = path.join(ANTOINE_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
   const asset = ytDlpAssetName()
   if (await commandWorks(local, ['--version'])) {
     if (asset) await updateIfStale(local, asset, onStatus, signal)
@@ -103,13 +103,13 @@ async function ensureManagedYtDlp(onStatus: (message: string) => void, signal?: 
 
   const label = 'first run: fetching yt-dlp'
   onStatus(`${label}…`)
-  await fs.mkdir(YOINKS_DIR, {recursive: true})
+  await fs.mkdir(ANTOINE_DIR, {recursive: true})
   try {
     await withFetchLimit(signal, async limit =>
       installRelease(local, asset, await fetchExpectedHash(asset, limit), limit, onStatus, label),
     )
   } catch (error) {
-    // another Yoinks installed it first (on Windows the rename fails while that copy runs): use theirs
+    // another Antoine installed it first (on Windows the rename fails while that copy runs): use theirs
     if (await commandWorks(local, ['--version'])) return local
     throw error
   }

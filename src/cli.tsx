@@ -13,18 +13,18 @@ import {runHeadless} from './lib/headless.js'
 const VERSION: string = createRequire(import.meta.url)('../package.json').version
 
 const HELP = `
-  yoinks — yoink any video. paste. yoink. done.
+  antoine — download any video. paste. pick. done.
 
   Usage
-    $ yoinks [url]
-    $ yoinks --best|--mp3 <url>     (no picker — prints the saved file path)
+    $ antoine [url]
+    $ antoine --best|--mp3 <url>     (no picker — prints the saved file path)
 
   Examples
-    $ yoinks https://youtu.be/dQw4w9WgXcQ
-    $ yoinks https://x.com/user/status/123456
-    $ yoinks                 (prompts for a url)
-    $ yoinks --mp3 -o ~/Music https://youtu.be/dQw4w9WgXcQ
-    $ yoinks --best --playlist https://www.youtube.com/playlist?list=…
+    $ antoine https://youtu.be/dQw4w9WgXcQ
+    $ antoine https://x.com/user/status/123456
+    $ antoine                 (prompts for a url)
+    $ antoine --mp3 -o ~/Music https://youtu.be/dQw4w9WgXcQ
+    $ antoine --best --playlist https://www.youtube.com/playlist?list=…
 
   Options
     --best          download the best quality as mp4, then exit
@@ -36,13 +36,13 @@ const HELP = `
     -v, --version   show version
 
   Powered by yt-dlp — YouTube, X, Instagram, Threads, TikTok & 1800+ sites.
-  Set YOINKS_DEBUG=1 to log yt-dlp's output to ~/.yoinks/debug.log.
+  Set ANTOINE_DEBUG=1 to log yt-dlp's output to ~/.antoine/debug.log.
 `
 
 const args = parseArgs(process.argv.slice(2))
 
 if (args.error) {
-  console.error(`yoinks: ${args.error}\nTry “yoinks --help” for usage.`)
+  console.error(`antoine: ${args.error}\nTry “antoine --help” for usage.`)
   process.exit(1)
 }
 
@@ -113,5 +113,5 @@ await waitUntilExit()
 
 if (isTTY) leaveAltScreen()
 if (outcome.filepath) {
-  console.log(`✓ yoinked → ${outcome.filepath}`)
+  console.log(`✓ saved → ${outcome.filepath}`)
 }

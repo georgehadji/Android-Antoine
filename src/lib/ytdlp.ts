@@ -41,7 +41,7 @@ export type ProbeResult = {
 
 /**
  * YouTube's challenges need a JavaScript runtime, and yt-dlp only looks for deno
- * on its own. The Node running yoinks is new enough (yt-dlp needs >= 22, as does
+ * on its own. The Node running antoine is new enough (yt-dlp needs >= 22, as does
  * package.json), so hand it over. Under Electron, execPath is the app itself; with
  * ELECTRON_RUN_AS_NODE it runs as plain Node (needs the RunAsNode fuse left on).
  */
@@ -203,7 +203,7 @@ export function isExpiredLinkError(error: unknown): boolean {
   return error instanceof Error && /HTTP Error (403|410)\b/.test(error.message)
 }
 
-const PROGRESS_PREFIX = 'YOINK|'
+const PROGRESS_PREFIX = 'ANTOINE|'
 const PROGRESS_TEMPLATE = `${PROGRESS_PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s`
 
 /** Where a run is, which decides how much silence from yt-dlp is normal. */

@@ -1,6 +1,6 @@
 import {useEffect} from 'react'
 import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.js'
-import {useYoinkFlow} from '../../../src/lib/use-yoink-flow.js'
+import {useDownloadFlow} from '../../../src/lib/use-download-flow.js'
 import type {DownloadProgress} from '../../../src/lib/ytdlp.js'
 import {ipcEngine} from './engine.js'
 
@@ -22,7 +22,7 @@ function progressText(progress: DownloadProgress | undefined): string {
 
 export function App({initialUrl}: {initialUrl?: string}) {
   // outDir is the main process's choice; the window never names a folder
-  const flow = useYoinkFlow({engine: ipcEngine, initialUrl, outDir: '', onOutcome: noop, playlistMessage: PLAYLIST_MESSAGE})
+  const flow = useDownloadFlow({engine: ipcEngine, initialUrl, outDir: '', onOutcome: noop, playlistMessage: PLAYLIST_MESSAGE})
   const {phase, url, urlInput, setUrlInput, info, choices, submitUrl, pick, goBack, resetToInput} = flow
 
   // Esc means back or cancel, the same as in the terminal app
@@ -35,7 +35,7 @@ export function App({initialUrl}: {initialUrl?: string}) {
   }, [phase.name, goBack])
 
   // a link handed to a second launch of the app lands in the box
-  useEffect(() => window.yoinks.onOpenUrl(link => phase.name === 'input' && setUrlInput(link)), [phase.name, setUrlInput])
+  useEffect(() => window.antoine.onOpenUrl(link => phase.name === 'input' && setUrlInput(link)), [phase.name, setUrlInput])
 
   const tryAgain = () => {
     resetToInput()
@@ -46,7 +46,7 @@ export function App({initialUrl}: {initialUrl?: string}) {
     <>
       <div className="titlebar" />
       <main>
-        <h1>yoinks</h1>
+        <h1>Antoine</h1>
 
         {phase.name === 'input' && (
           <>
@@ -64,7 +64,7 @@ export function App({initialUrl}: {initialUrl?: string}) {
                 onChange={event => setUrlInput(event.target.value)}
                 autoFocus
               />
-              <button type="submit">Yoink</button>
+              <button type="submit">Download</button>
             </form>
             {phase.warning && <p role="alert">{phase.warning}</p>}
           </>
@@ -111,9 +111,9 @@ export function App({initialUrl}: {initialUrl?: string}) {
         {phase.name === 'done' && (
           <>
             <p aria-live="polite">Saved {phase.filepath}</p>
-            <button onClick={() => window.yoinks.showInFolder(phase.filepath)}>Show in folder</button>
+            <button onClick={() => window.antoine.showInFolder(phase.filepath)}>Show in folder</button>
             <button onClick={resetToInput} autoFocus>
-              Yoink another
+              Download another
             </button>
           </>
         )}

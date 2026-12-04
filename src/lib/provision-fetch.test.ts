@@ -11,8 +11,8 @@ import {TRUSTED_KEYS} from './release-signature.js'
 import {signDetached} from './sign-for-test.js'
 
 // each test file runs in its own process, so these globals are ours alone
-const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-bin-'))
-process.env.YOINKS_BIN_DIR = binDir
+const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-bin-'))
+process.env.ANTOINE_BIN_DIR = binDir
 process.env.PATH = '' // no system yt-dlp unless a test says there is one
 
 const asset =

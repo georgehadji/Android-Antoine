@@ -39,7 +39,7 @@ export type Engine = {
 }
 
 const PLAYLIST_MESSAGE =
-  'That link is a whole playlist — run “yoinks --best --playlist <url>” (or --mp3) to get every video.'
+  'That link is a whole playlist — run “antoine --best --playlist <url>” (or --mp3) to get every video.'
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -48,7 +48,7 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
  * downloading → done/error. The component only renders `phase` and calls the
  * actions, so none of this needs a terminal to reason about.
  */
-export function useYoinkFlow({
+export function useDownloadFlow({
   engine,
   initialUrl,
   outDir,

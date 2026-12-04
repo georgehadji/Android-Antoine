@@ -7,7 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 // stand-in for yt-dlp -J: prints $STDOUT, or fails with $STDERR when $EXIT is set
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-probe-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-probe-'))
 const fake = path.join(dir, 'fake-ytdlp.cjs')
 fs.writeFileSync(
   fake,

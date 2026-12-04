@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
-import type {Engine} from '../../../src/lib/use-yoink-flow.js'
+import type {Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, DownloadProgress, VideoInfo} from '../../../src/lib/ytdlp.js'
 
 /** Pushed to the window while a run is going. */

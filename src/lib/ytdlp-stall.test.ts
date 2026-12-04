@@ -7,7 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 // stand-in for yt-dlp: announces a download, then goes silent forever
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-stall-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-stall-'))
 const fake = path.join(dir, 'fake-ytdlp.cjs')
 const pidFile = path.join(dir, 'pid.txt')
 // STALL_MODE=ffmpeg: goes quiet inside the processing phase, then finishes normally

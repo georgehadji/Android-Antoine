@@ -8,7 +8,7 @@ import test from 'node:test'
 
 // stand-in for yt-dlp: logs its argv; with --load-info-json (the cached info) it fails with $FAIL_WITH,
 // otherwise it "downloads" and prints the final path
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-refresh-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-refresh-'))
 const log = path.join(dir, 'argv.log')
 const saved = path.join(dir, 'video.mp4')
 const fake = path.join(dir, 'fake-ytdlp.cjs')

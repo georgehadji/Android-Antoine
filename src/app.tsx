@@ -18,18 +18,18 @@ import {nodeEngine} from './lib/node-engine.js'
 import {isProbablyUrl} from './lib/platforms.js'
 import {useClipboardUrl} from './lib/use-clipboard-url.js'
 import {useMouseClick} from './lib/use-mouse-click.js'
-import {useYoinkFlow, type Outcome, type Phase} from './lib/use-yoink-flow.js'
+import {useDownloadFlow, type Outcome, type Phase} from './lib/use-download-flow.js'
 import {nextThemeMode, ThemeProvider, type ThemeMode, useTheme} from './theme.js'
 
 export type {Outcome}
 
-const YOINK_BUTTON = 'yoink'
-const DONE_LABEL = '↵ yoink another'
-const TAGLINE = 'yoink any video. paste. yoink. done.'
+const DOWNLOAD_BUTTON = 'download'
+const DONE_LABEL = '↵ download another'
+const TAGLINE = 'download any video. paste. pick. done.'
 
 const HINTS: Record<Phase['name'], Array<[string, string]>> = {
   input: [
-    ['↵', 'yoink'],
+    ['↵', 'download'],
     ['^c', 'quit'],
   ],
   probing: [
@@ -38,7 +38,7 @@ const HINTS: Record<Phase['name'], Array<[string, string]>> = {
   ],
   picking: [
     ['↑↓', 'choose'],
-    ['↵', 'yoink'],
+    ['↵', 'download'],
     ['esc', 'back'],
     ['^c', 'quit'],
   ],
@@ -87,7 +87,7 @@ function AppContent({
   const theme = useTheme()
   const {exit} = useApp()
   const {stdout} = useStdout()
-  const flow = useYoinkFlow({engine: nodeEngine, initialUrl, outDir, onOutcome})
+  const flow = useDownloadFlow({engine: nodeEngine, initialUrl, outDir, onOutcome})
   const {phase, url, urlInput, setUrlInput, history, platform, info, choices, submitUrl, pick, goBack, resetToInput} = flow
   // no url given — offer the clipboard url (⇥ to paste) when it already holds one
   const clipboardUrl = useClipboardUrl(!initialUrl && Boolean(process.stdout.isTTY))
@@ -137,7 +137,7 @@ function AppContent({
   const clickTargets: ClickTarget[] = []
   if (phase.name === 'input') {
     // the frame button rows above/below the label are part of the button
-    clickTargets.push({match: `  ${YOINK_BUTTON}  `, padY: 1, action: () => submitUrl(urlInput)})
+    clickTargets.push({match: `  ${DOWNLOAD_BUTTON}  `, padY: 1, action: () => submitUrl(urlInput)})
   }
   if (phase.name === 'picking') {
     for (const [index, choice] of choices.entries()) {
@@ -178,7 +178,7 @@ function AppContent({
 
       {phase.name === 'input' && (
         <Box flexDirection="column" alignItems="center">
-          <FramedInput title="Paste a link" width={boxWidth} button={YOINK_BUTTON}>
+          <FramedInput title="Paste a link" width={boxWidth} button={DOWNLOAD_BUTTON}>
             <TextInput
               value={urlInput}
               onChange={setUrlInput}
@@ -197,14 +197,14 @@ function AppContent({
           ) : clipboardOffered ? (
             <Text color={theme.gray} dimColor={theme.dimSecondary}>link in your clipboard — ⇥ to paste it</Text>
           ) : clipboardAccepted ? (
-            <Text color={theme.gray} dimColor={theme.dimSecondary}>from your clipboard — ↵ to yoink it</Text>
+            <Text color={theme.gray} dimColor={theme.dimSecondary}>from your clipboard — ↵ to download it</Text>
           ) : null}
         </Box>
       )}
 
       {phase.name === 'probing' && (
         <Box flexDirection="column" alignItems="center">
-          <FramedInput title={platform ? platform.label : 'Paste a link'} width={boxWidth} button={YOINK_BUTTON} buttonDim>
+          <FramedInput title={platform ? platform.label : 'Paste a link'} width={boxWidth} button={DOWNLOAD_BUTTON} buttonDim>
             <Text color={theme.gray} dimColor={theme.dimSecondary}>{url.length > boxWidth - 8 ? `${url.slice(0, boxWidth - 9)}…` : url}</Text>
           </FramedInput>
         </Box>
@@ -256,7 +256,7 @@ function AppContent({
       {phase.name === 'done' && (
         <Box flexDirection="column" alignItems="center">
           <Text>
-            <Text bold color={theme.primary}>✓ yoinked! </Text>
+            <Text bold color={theme.primary}>✓ downloaded!</Text>
             <Text color={theme.primary}>find your file in:</Text>
           </Text>
           <Text color={theme.gray} dimColor={theme.dimSecondary}>{shortenPath(phase.filepath, os.homedir(), 60)}</Text>

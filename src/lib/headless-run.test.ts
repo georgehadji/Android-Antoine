@@ -11,7 +11,7 @@ import test from 'node:test'
 //   fail     prints an ERROR line, exits 1
 //   partial  one video lands, the next fails: prints its path and an ERROR line, exits 1
 //   hang     starts a file and never finishes, so a test can cancel it
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoinks-headless-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-headless-'))
 const saved = path.join(dir, 'video.mp4')
 const half = path.join(dir, 'half.mp4')
 const fake = path.join(dir, 'fake-ytdlp.cjs')
@@ -57,18 +57,18 @@ test('a finished download exits 0 and prints exactly the saved path', async () =
   assert.equal(err, '')
 })
 
-test('a failed download exits 1 with a "yoinks:" message and prints no path', async () => {
+test('a failed download exits 1 with a "antoine:" message and prints no path', async () => {
   const {code, out, err} = await run('fail')
   assert.equal(code, 1)
   assert.deepEqual(out, [])
-  assert.match(err, /^yoinks: id: boom\n$/)
+  assert.match(err, /^antoine: id: boom\n$/)
 })
 
 test('a playlist where one video fails exits 1 but still prints the finished files', async () => {
   const {code, out, err} = await run('partial', true)
   assert.equal(code, 1)
   assert.deepEqual(out, [saved])
-  assert.match(err, /^yoinks: id: boom\n$/)
+  assert.match(err, /^antoine: id: boom\n$/)
 })
 
 test('cancelling exits 1 and leaves no partial file behind', async () => {
@@ -80,7 +80,7 @@ test('cancelling exits 1 and leaves no partial file behind', async () => {
   const {code, out, err} = await running
   assert.equal(code, 1)
   assert.deepEqual(out, [])
-  assert.match(err, /^yoinks: Download cancelled\.\n$/)
+  assert.match(err, /^antoine: Download cancelled\.\n$/)
   // cleanup is fire-and-forget once the process is really gone
   for (let waited = 0; fs.existsSync(half + '.part') && waited < 3000; waited += 50) await new Promise(r => setTimeout(r, 50))
   assert.equal(fs.existsSync(half + '.part'), false)

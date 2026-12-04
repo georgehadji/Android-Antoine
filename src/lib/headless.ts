@@ -27,7 +27,7 @@ export function formatProgress(progress: DownloadProgress): string {
 }
 
 /** The scriptable path: no picker, no UI — fetch the best video or the mp3 and report the files. */
-export async function yoinkHeadless(
+export async function downloadHeadless(
   opts: HeadlessOptions,
   onProgress: (progress: DownloadProgress) => void = () => {},
   signal?: AbortSignal,
@@ -72,7 +72,7 @@ export async function runHeadless(
 ): Promise<number> {
   try {
     const ytdlp = await ensureYtDlp(message => io.err(`${message}\n`), signal)
-    const report = await yoinkHeadless(
+    const report = await downloadHeadless(
       {...request, ytdlp, ffmpegLocation: await findFfmpeg()},
       progress => io.isTTY && io.err(`\r\x1b[K${formatProgress(progress)}`),
       signal,
@@ -80,13 +80,13 @@ export async function runHeadless(
     if (io.isTTY) io.err('\r\x1b[K')
     for (const file of report.files) io.out(file)
     if (report.warning) {
-      io.err(`yoinks: ${report.warning}\n`)
+      io.err(`antoine: ${report.warning}\n`)
       return 1
     }
     return 0
   } catch (error) {
     if (io.isTTY) io.err('\r\x1b[K')
-    io.err(`yoinks: ${error instanceof Error ? error.message : String(error)}\n`)
+    io.err(`antoine: ${error instanceof Error ? error.message : String(error)}\n`)
     return 1
   }
 }

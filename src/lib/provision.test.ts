@@ -12,8 +12,8 @@ test('predatesJsRuntimes is true only for a readable release before 2025.11.12',
 
 test('outOfAsar points into app.asar.unpacked, and leaves every other path alone', () => {
   assert.equal(
-    outOfAsar('C:\\Apps\\yoinks\\resources\\app.asar\\node_modules\\ffmpeg-static\\ffmpeg.exe'),
-    'C:\\Apps\\yoinks\\resources\\app.asar.unpacked\\node_modules\\ffmpeg-static\\ffmpeg.exe',
+    outOfAsar('C:\\Apps\\antoine\\resources\\app.asar\\node_modules\\ffmpeg-static\\ffmpeg.exe'),
+    'C:\\Apps\\antoine\\resources\\app.asar.unpacked\\node_modules\\ffmpeg-static\\ffmpeg.exe',
   )
   assert.equal(outOfAsar('/r/app.asar/node_modules/ffmpeg'), '/r/app.asar.unpacked/node_modules/ffmpeg')
   assert.equal(outOfAsar('/r/app.asar.unpacked/node_modules/ffmpeg'), '/r/app.asar.unpacked/node_modules/ffmpeg')

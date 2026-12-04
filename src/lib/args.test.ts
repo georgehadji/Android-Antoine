@@ -56,6 +56,8 @@ test('rejects flag combinations that cannot work', () => {
   assert.match(parseArgs(['--best', '--mp3', url]).error ?? '', /not both/)
   assert.match(parseArgs(['--best']).error ?? '', /need a url/)
   assert.match(parseArgs(['--playlist', url]).error ?? '', /needs --best or --mp3/)
+  assert.match(parseArgs(['--transcribe', url]).error ?? '', /--transcribe needs --best or --mp3/)
+  assert.equal(parseArgs(['--mp3', '--transcribe', url]).transcribe, true)
   assert.match(parseArgs(['-o']).error ?? '', /needs a folder/)
   assert.match(parseArgs(['--output=']).error ?? '', /needs a folder/)
 })

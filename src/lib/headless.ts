@@ -1,5 +1,6 @@
 import {formatSpeed} from './format.js'
-import {ensureYtDlp, findFfmpeg} from './provision.js'
+import {ensureWhisper, ensureYtDlp, findFfmpeg} from './provision.js'
+import {transcribe} from './whisper.js'
 import {BEST_CHOICE, download, MP3_CHOICE, type DownloadProgress} from './ytdlp.js'
 
 export type HeadlessOptions = {
@@ -66,19 +67,34 @@ export type HeadlessIo = {
 
 /** The whole scriptable run: provision, download, report. Returns the exit code instead of exiting. */
 export async function runHeadless(
-  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'>,
+  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'> & {transcribe?: boolean},
   io: HeadlessIo,
   signal: AbortSignal,
 ): Promise<number> {
   try {
-    const ytdlp = await ensureYtDlp(message => io.err(`${message}\n`), signal)
+    const status = (message: string) => io.err(`${message}\n`)
+    const ytdlp = await ensureYtDlp(status, signal)
+    const ffmpegLocation = await findFfmpeg()
     const report = await downloadHeadless(
-      {...request, ytdlp, ffmpegLocation: await findFfmpeg()},
+      {...request, ytdlp, ffmpegLocation},
       progress => io.isTTY && io.err(`\r\x1b[K${formatProgress(progress)}`),
       signal,
     )
     if (io.isTTY) io.err('\r\x1b[K')
     for (const file of report.files) io.out(file)
+    if (request.transcribe) {
+      const whisper = await ensureWhisper(status, signal)
+      for (const file of report.files) {
+        const transcript = await transcribe(
+          {whisper, ffmpeg: ffmpegLocation, file},
+          percent => io.isTTY && io.err(`\r\x1b[Ktranscribing… ${percent}%`),
+          signal,
+        )
+        if (io.isTTY) io.err('\r\x1b[K')
+        io.out(transcript.txt)
+        io.out(transcript.srt)
+      }
+    }
     if (report.warning) {
       io.err(`antoine: ${report.warning}\n`)
       return 1

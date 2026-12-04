@@ -280,42 +280,117 @@ export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; ph
   )
 }
 
-export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
+function FileCard({filepath, className = ''}: {filepath: string; className?: string}) {
   const name = fileName(filepath)
-  const icon = /\.srt$/i.test(name) ? 'captions' : /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name) ? 'music' : 'file-video'
+  const icon = /\.(srt|txt)$/i.test(name) ? 'captions' : /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name) ? 'music' : 'file-video'
+  return (
+    <div
+      className={`card file-card ${className}`}
+      title={filepath}
+      draggable
+      onDragStart={event => {
+        // Windows runs the drag, so Explorer and chat apps get the real file
+        event.preventDefault()
+        window.antoine.startDrag(filepath)
+      }}
+    >
+      <div className="icon-tile" aria-hidden="true">
+        <Icon name={icon} />
+      </div>
+      <div className="file-text">
+        <p className="fname">{name}</p>
+        <p className="where">{folderOf(filepath)}</p>
+      </div>
+      <div className="file-actions">
+        <button className="icon-btn" aria-label="Open" title="Open" onClick={() => window.antoine.openFile(filepath)}>
+          <Icon name="external-link" />
+        </button>
+        <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(filepath)}>
+          <Icon name="folder" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+type Transcription =
+  | {state: 'idle'}
+  | {state: 'running'; id: string; status: string}
+  | {state: 'done'; txt: string; srt: string}
+  | {state: 'error'; message: string}
+
+/** Turns the saved file into a .txt and .srt beside it, on request; leaving the screen cancels it. */
+function TranscribePanel({filepath}: {filepath: string}) {
+  const [run, setRun] = useState<Transcription>({state: 'idle'})
+  const running = run.state === 'running' ? run.id : undefined
+  useEffect(() => (running ? () => window.antoine.cancel(running) : undefined), [running])
+
+  const start = () => {
+    const id = crypto.randomUUID()
+    setRun({state: 'running', id, status: 'Starting…'})
+    window.antoine
+      .transcribe(id, filepath, status => setRun(now => (now.state === 'running' && now.id === id ? {...now, status} : now)))
+      .then(
+        ({txt, srt}) => setRun(now => (now.state === 'running' && now.id === id ? {state: 'done', txt, srt} : now)),
+        (error: Error) => setRun(now => (now.state === 'running' && now.id === id ? {state: 'error', message: error.message} : now)),
+      )
+  }
+
+  if (run.state === 'done') {
+    return (
+      <>
+        <FileCard filepath={run.txt} className="follow" />
+        <p className="caption-text hint">Subtitles too: {fileName(run.srt)}</p>
+      </>
+    )
+  }
+  if (run.state === 'running') {
+    const {text, percent} = readStatus(run.status)
+    return (
+      <div className="status transcribing" role="status">
+        <p>{sentence(text)}</p>
+        <div
+          className={percent === undefined ? 'bar thin indeterminate' : 'bar thin'}
+          role="progressbar"
+          aria-label="Transcription progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <i style={percent === undefined ? undefined : {width: `${percent}%`}} />
+        </div>
+        <button className="pill small" onClick={() => window.antoine.cancel(run.id)}>
+          Cancel
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="status transcribing">
+      {run.state === 'error' && (
+        <p className="caption-text" role="alert">
+          {run.message}
+        </p>
+      )}
+      <button className="pill small" onClick={start}>
+        <Icon name="captions" size={16} />
+        {run.state === 'error' ? 'Try again' : 'Transcribe'}
+      </button>
+    </div>
+  )
+}
+
+export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
+  const hasSound = !/\.(srt|txt)$/i.test(filepath)
   return (
     <>
       <div className="mark ok" aria-hidden="true">
         <Icon name="check" size={32} />
       </div>
       <h1 className="title1">Saved</h1>
-      <div
-        className="card file-card"
-        title={filepath}
-        draggable
-        onDragStart={event => {
-          // Windows runs the drag, so Explorer and chat apps get the real file
-          event.preventDefault()
-          window.antoine.startDrag(filepath)
-        }}
-      >
-        <div className="icon-tile" aria-hidden="true">
-          <Icon name={icon} />
-        </div>
-        <div className="file-text">
-          <p className="fname">{name}</p>
-          <p className="where">{folderOf(filepath)}</p>
-        </div>
-        <div className="file-actions">
-          <button className="icon-btn" aria-label="Open" title="Open" onClick={() => window.antoine.openFile(filepath)}>
-            <Icon name="external-link" />
-          </button>
-          <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(filepath)}>
-            <Icon name="folder" />
-          </button>
-        </div>
-      </div>
+      <FileCard filepath={filepath} />
       <p className="caption-text hint">Drag the file anywhere to share it.</p>
+      {hasSound && <TranscribePanel filepath={filepath} />}
       <div className="grow" />
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another

@@ -1,6 +1,8 @@
 import {randomUUID} from 'node:crypto'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
+import type {ensureWhisper} from '../../../src/lib/provision.js'
+import type {transcribe, Transcript} from '../../../src/lib/whisper.js'
 import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
 
 /** Pushed to the window while a run is going. */
@@ -12,8 +14,11 @@ export type RunEvent =
 
 export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadChoice[]}
 
+/** Turning a saved file into a transcript: whisper.cpp fetched on first use, then run. */
+export type Transcriber = {ensureWhisper: typeof ensureWhisper; transcribe: typeof transcribe}
+
 /** The browser to sign in with, from the settings; undefined means none. */
-type Deps = Engine & {outDir: () => string; cookiesFrom: () => string | undefined}
+type Deps = Engine & Transcriber & {outDir: () => string; cookiesFrom: () => string | undefined}
 type Send = (event: RunEvent) => void
 
 const MAX_URL_LENGTH = 4096
@@ -25,7 +30,10 @@ const PROGRESS_INTERVAL_MS = 100
  * extensions it writes (CVE-2024-38519), so a crafted page could save an .exe.
  */
 export const isMediaFile = (file: string) =>
-  /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba|srt)$/i.test(file)
+  /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba|srt|txt)$/i.test(file)
+
+/** What can be transcribed: a saved file with sound, not captions or a transcript. */
+const hasSound = (file: string) => isMediaFile(file) && !/\.(srt|txt)$/i.test(file)
 
 function runId(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 64) throw new Error('Bad request.')
@@ -141,6 +149,25 @@ export function createHandlers(deps: Deps) {
         })
         saved.add(filepath)
         return filepath
+      })
+    },
+
+    /** The window names a file only by what this app saved; the tools and their paths stay here. */
+    transcribe: (id: unknown, file: unknown, send: Send): Promise<Transcript> => {
+      if (typeof file !== 'string' || !saved.has(file) || !hasSound(file)) return Promise.reject(new Error('Bad request.'))
+      return track(id, async signal => {
+        const status = (message: string) => send({type: 'status', message})
+        const whisper = await deps.ensureWhisper(status, signal)
+        status('transcribing…')
+        let last = -1
+        const transcript = await deps.transcribe(
+          {whisper, ffmpeg: await deps.findFfmpeg(), file},
+          percent => percent !== last && status(`transcribing… ${(last = percent)}%`),
+          signal,
+        )
+        saved.add(transcript.txt)
+        saved.add(transcript.srt)
+        return transcript
       })
     },
 

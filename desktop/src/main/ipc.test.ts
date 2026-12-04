@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import {BOT_CHECK_MESSAGE, type DownloadOptions} from '../../../src/lib/ytdlp.js'
-import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
+import {createHandlers, isMediaFile, type RunEvent, type Transcriber} from './ipc.js'
 
 // The window is the less-trusted side: these check that nothing it sends gets
 // executed or written as given, using a fake engine (no yt-dlp, no network).
@@ -13,8 +13,21 @@ const CHOICES = [
   {kind: 'audio' as const, label: 'mp3', args: ['-x']},
 ]
 
-function setup(over: Partial<Engine> = {}, cookiesFrom?: string) {
-  const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[]}
+function setup(over: Partial<Engine & Transcriber> = {}, cookiesFrom?: string) {
+  const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[], transcribed: [] as unknown[]}
+  const transcriber: Transcriber = {
+    ensureWhisper: async onStatus => {
+      onStatus('first transcription: fetching whisper.cpp… 50%')
+      return {cli: 'C:/managed/whisper-cli.exe', model: 'C:/managed/ggml-base.bin'}
+    },
+    transcribe: async (opts, onProgress) => {
+      log.transcribed.push(opts)
+      onProgress(40)
+      onProgress(40)
+      onProgress(100)
+      return {txt: 'C:/Downloads/a.txt', srt: 'C:/Downloads/a.srt'}
+    },
+  }
   const engine: Engine = {
     ensureYtDlp: async () => 'C:/managed/yt-dlp.exe',
     probe: async (_ytdlp, url) => {
@@ -32,7 +45,7 @@ function setup(over: Partial<Engine> = {}, cookiesFrom?: string) {
     addToHistory: url => [url],
     ...over,
   }
-  return {log, handlers: createHandlers({...engine, outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
+  return {log, handlers: createHandlers({...transcriber, ...engine, outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
 }
 
 const noSend = () => {}
@@ -183,6 +196,51 @@ test('only a file this app downloaded may be shown in Explorer', async () => {
   await handlers.download('d1', probeId, 0, noSend)
   assert.equal(handlers.wasSaved('C:/Downloads/a.mp4'), true)
   assert.equal(handlers.wasSaved('C:/Windows/System32/cmd.exe'), false)
+})
+
+test('only a saved file with sound is transcribed, with main’s own whisper and ffmpeg', async () => {
+  const {handlers, log} = setup()
+  for (const bad of ['C:/Downloads/a.mp4', 'C:/Windows/win.ini', 42, undefined]) {
+    await assert.rejects(handlers.transcribe('t1', bad, noSend), /Bad request/)
+  }
+  const {probeId} = await probed(handlers)
+  await handlers.download('d1', probeId, 0, noSend)
+  const events: RunEvent[] = []
+  const transcript = await handlers.transcribe('t2', 'C:/Downloads/a.mp4', event => events.push(event))
+
+  assert.deepEqual(log.transcribed, [
+    {whisper: {cli: 'C:/managed/whisper-cli.exe', model: 'C:/managed/ggml-base.bin'}, ffmpeg: 'C:/ffmpeg.exe', file: 'C:/Downloads/a.mp4'},
+  ])
+  // each percent once, after the setup line
+  assert.deepEqual(
+    events.map(event => event.type === 'status' && event.message),
+    ['first transcription: fetching whisper.cpp… 50%', 'transcribing…', 'transcribing… 40%', 'transcribing… 100%'],
+  )
+  // the transcript can be opened and dragged, but not transcribed again
+  assert.equal(handlers.wasSaved(transcript.txt), true)
+  assert.equal(handlers.wasSaved(transcript.srt), true)
+  await assert.rejects(handlers.transcribe('t3', transcript.srt, noSend), /Bad request/)
+})
+
+test('a transcription is cancelled by its id, and abortAll stops it', async () => {
+  let seen: AbortSignal | undefined
+  const {handlers} = setup({
+    downloadWithRefresh: async () => 'C:/Downloads/a.mp3',
+    transcribe: (_opts, _progress, signal) =>
+      new Promise((_resolve, reject) => {
+        seen = signal
+        signal?.addEventListener('abort', () => reject(new Error('Transcription cancelled.')))
+      }),
+  })
+  const {probeId} = await probed(handlers)
+  await handlers.download('d1', probeId, 1, noSend)
+  const run = handlers.transcribe('t1', 'C:/Downloads/a.mp3', noSend)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(handlers.busy(), true)
+  handlers.cancel('t1')
+  await assert.rejects(run, /cancelled/)
+  assert.equal(seen?.aborted, true)
+  assert.equal(handlers.busy(), false)
 })
 
 test('only video and audio files are opened; anything else is shown in Explorer', () => {

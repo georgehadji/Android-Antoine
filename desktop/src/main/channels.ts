@@ -8,6 +8,7 @@ export const INVOKE = {
   ensure: 'antoine:ensure',
   probe: 'antoine:probe',
   download: 'antoine:download',
+  transcribe: 'antoine:transcribe',
   updateReady: 'antoine:update-ready',
   checkForUpdate: 'antoine:check-for-update',
   history: 'antoine:history',

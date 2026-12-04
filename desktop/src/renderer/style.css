@@ -745,6 +745,15 @@ button {
   display: flex;
   gap: 2px;
 }
+.file-card.follow {
+  margin-top: 18px;
+}
+.status.transcribing {
+  margin-top: 18px;
+}
+.status.transcribing .pill {
+  margin-top: 4px;
+}
 .hint {
   margin-top: 10px;
 }

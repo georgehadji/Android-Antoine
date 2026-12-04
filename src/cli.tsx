@@ -30,6 +30,8 @@ const HELP = `
     --best          download the best quality as mp4, then exit
     --mp3           download audio only as mp3, then exit
     --playlist      with --best/--mp3: every video of a playlist link
+    --transcribe    with --best/--mp3: also write a .txt and .srt transcript
+                    (first use fetches whisper.cpp and a 148 MB speech model)
     -o, --output <folder>  where to save (default ~/Downloads)
     --theme <mode>  use auto, light, or dark for this run
     -h, --help      show this help
@@ -65,7 +67,11 @@ if (args.best || args.mp3) {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, () => controller.abort())
   const io = {out: (line: string) => console.log(line), err: (text: string) => process.stderr.write(text), isTTY: Boolean(process.stderr.isTTY)}
   process.exit(
-    await runHeadless({url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), outDir}, io, controller.signal),
+    await runHeadless(
+      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), transcribe: Boolean(args.transcribe), outDir},
+      io,
+      controller.signal,
+    ),
   )
 }
 

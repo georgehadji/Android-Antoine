@@ -12,6 +12,8 @@ export type CliArgs = {
   mp3?: true
   /** Download every video of a playlist (scriptable mode only). */
   playlist?: true
+  /** Also write a .txt and .srt transcript beside each file (scriptable mode only). */
+  transcribe?: true
   outDir?: string
   error?: string
 }
@@ -32,6 +34,8 @@ export function parseArgs(args: string[]): CliArgs {
       result.mp3 = true
     } else if (arg === '--playlist') {
       result.playlist = true
+    } else if (arg === '--transcribe') {
+      result.transcribe = true
     } else if (arg === '-o' || arg === '--output') {
       const value = args[++index]
       if (!value) return {...result, error: `${arg} needs a folder`}
@@ -69,5 +73,6 @@ export function parseArgs(args: string[]): CliArgs {
   const scripted = result.best || result.mp3
   if (scripted && !result.initialUrl) return {...result, error: '--best and --mp3 need a url'}
   if (result.playlist && !scripted) return {...result, error: '--playlist needs --best or --mp3'}
+  if (result.transcribe && !scripted) return {...result, error: '--transcribe needs --best or --mp3'}
   return result
 }

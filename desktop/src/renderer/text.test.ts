@@ -11,6 +11,8 @@ test('the part count starts at 1, as in the terminal app (yt-dlp’s parse state
 test('readStatus turns the first-run download into a setup line with its percent', () => {
   assert.deepEqual(readStatus('first run: fetching yt-dlp… 42%'), {text: 'One-time setup: getting yt-dlp…', percent: 42})
   assert.deepEqual(readStatus('first run: fetching yt-dlp…'), {text: 'One-time setup: getting yt-dlp…'})
+  assert.deepEqual(readStatus('first transcription: fetching the speech model… 7%'), {text: 'One-time setup: getting the speech model…', percent: 7})
+  assert.deepEqual(readStatus('transcribing… 42%'), {text: 'Transcribing…', percent: 42})
   assert.deepEqual(readStatus('fetching video info…'), {text: 'Fetching video info…'})
   assert.deepEqual(readStatus("using your yt-dlp 2024.01.01 — it's old"), {text: "Using your yt-dlp 2024.01.01 — it's old"})
 })

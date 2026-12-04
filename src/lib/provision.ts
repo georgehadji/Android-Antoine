@@ -120,13 +120,18 @@ async function ensureManagedYtDlp(onStatus: (message: string) => void, signal?: 
 // fails; replace with a stall timer like download's if that ever bites
 const FETCH_TIMEOUT_MS = 5 * 60 * 1000
 
-export async function withFetchLimit<T>(signal: AbortSignal | undefined, work: (limit: AbortSignal) => Promise<T>): Promise<T> {
-  const limit = withTimeout(FETCH_TIMEOUT_MS, signal)
+export async function withFetchLimit<T>(
+  signal: AbortSignal | undefined,
+  work: (limit: AbortSignal) => Promise<T>,
+  what = 'yt-dlp',
+  timeoutMs = FETCH_TIMEOUT_MS,
+): Promise<T> {
+  const limit = withTimeout(timeoutMs, signal)
   try {
     return await work(limit.signal)
   } catch (error) {
-    if (limit.timedOut) throw new Error('Timed out fetching yt-dlp. Check your connection and try again.')
-    if (!signal?.aborted && isNetworkFailure(error)) throw networkError(error)
+    if (limit.timedOut) throw new Error(`Timed out fetching ${what}. Check your connection and try again.`)
+    if (!signal?.aborted && isNetworkFailure(error)) throw networkError(error, what)
     throw error
   } finally {
     limit.clear()
@@ -138,17 +143,17 @@ const isNetworkFailure = (error: unknown): error is TypeError =>
   error instanceof TypeError && (error.message === 'fetch failed' || error.message === 'terminated')
 
 /** Says what a bare "fetch failed" means, keeping the system's reason (ENOTFOUND, a certificate code…) for whoever reads it. */
-function networkError(error: TypeError): Error {
+function networkError(error: TypeError, what: string): Error {
   const code = (error.cause as {code?: unknown} | undefined)?.code
   const reason = typeof code === 'string' ? ` (${code})` : ''
   // a certificate the system doesn't trust means something on the network is intercepting it, not that it's down
   if (typeof code === 'string' && /CERT|SIGNATURE|SELF_SIGNED/.test(code)) {
     return new Error(
-      `Couldn’t download yt-dlp: the connection’s certificate isn’t trusted${reason}. A proxy or security software may be intercepting it.`,
+      `Couldn’t download ${what}: the connection’s certificate isn’t trusted${reason}. A proxy or security software may be intercepting it.`,
       {cause: error},
     )
   }
-  return new Error(`Couldn’t download yt-dlp. Check your internet connection and try again.${reason}`, {cause: error})
+  return new Error(`Couldn’t download ${what}. Check your internet connection and try again.${reason}`, {cause: error})
 }
 
 async function fetchRelease(name: string, signal: AbortSignal): Promise<Response> {
@@ -182,6 +187,37 @@ export function downloadStatus(label: string, received: number, total: number): 
   return total > 0 ? `${label}… ${Math.min(100, Math.floor((received / total) * 100))}%` : undefined
 }
 
+/** Write `response`'s body to `file`, reporting whole percents, and throw unless it hashes to `expected`. The caller removes `file` on failure. */
+async function downloadVerified(
+  response: Response,
+  file: string,
+  expected: string,
+  signal: AbortSignal,
+  onStatus: (message: string) => void,
+  label: string,
+  what: string,
+): Promise<void> {
+  if (!response.ok || !response.body) throw new Error(`Could not download ${what} (${response.status}). Check your connection and try again.`)
+  const total = Number(response.headers.get('content-length'))
+  const hash = createHash('sha256')
+  let received = 0
+  let lastStatus: string | undefined
+  // a pass-through stage that counts and hashes; one status per whole percent, not per chunk
+  const countBytes = async function* (source: AsyncIterable<Buffer>) {
+    for await (const chunk of source) {
+      received += chunk.length
+      hash.update(chunk)
+      const status = downloadStatus(label, received, total)
+      if (status && status !== lastStatus) onStatus((lastStatus = status))
+      yield chunk
+    }
+  }
+  await pipeline(Readable.fromWeb(response.body as never), countBytes, createWriteStream(file), {signal})
+  if (hash.digest('hex') !== expected) {
+    throw new Error(`The downloaded ${what} failed its checksum check and was discarded. Try again.`)
+  }
+}
+
 /** Download `asset`, require the verified hash, prove it runs, then move it over `local`. Leaves nothing behind on failure. */
 async function installRelease(
   local: string,
@@ -195,24 +231,7 @@ async function installRelease(
   // shortcut: a hard kill mid-download leaves a stray *.download file; sweep old ones if they ever pile up
   const tmp = `${local}.${process.pid}-${randomUUID()}.download`
   try {
-    const response = await fetchRelease(asset, signal)
-    if (!response.body) throw new Error(`Could not download yt-dlp (${response.status}). Check your connection and try again.`)
-    const total = Number(response.headers.get('content-length'))
-    let received = 0
-    let lastStatus: string | undefined
-    // a pass-through stage that counts bytes; one status per whole percent, not per chunk
-    const countBytes = async function* (source: AsyncIterable<Buffer>) {
-      for await (const chunk of source) {
-        received += chunk.length
-        const status = downloadStatus(label, received, total)
-        if (status && status !== lastStatus) onStatus((lastStatus = status))
-        yield chunk
-      }
-    }
-    await pipeline(Readable.fromWeb(response.body as never), countBytes, createWriteStream(tmp), {signal})
-    if ((await sha256File(tmp)) !== expected) {
-      throw new Error('The downloaded yt-dlp failed its checksum check and was discarded. Try again.')
-    }
+    await downloadVerified(await fetchRelease(asset, signal), tmp, expected, signal, onStatus, label, 'yt-dlp')
     await fs.chmod(tmp, 0o755)
     // a binary this system can't run (musl, wrong arch) would otherwise be re-downloaded on every launch
     if (!(await commandWorks(tmp, ['--version']))) {
@@ -273,4 +292,101 @@ async function lookUpFfmpeg(): Promise<string | undefined> {
     // ffmpeg-static not installed or unsupported platform
   }
   return undefined
+}
+
+/** whisper.cpp's command-line transcriber and the speech model it runs. */
+export type Whisper = {cli: string; model: string}
+
+// whisper-cli as OpenWhispr builds it (Windows zips carry the MSVC runtime DLLs it needs).
+// The release isn't signed, so these pinned hashes are the trust: a bump is a reviewed change.
+const WHISPER_TAG = '0.0.11'
+const WHISPER_RELEASE = `https://github.com/OpenWhispr/whisper.cpp/releases/download/${WHISPER_TAG}`
+const WHISPER_BUILDS: Partial<Record<string, {zip: string; sha256: string}>> = {
+  'win32-x64': {zip: 'whisper-cpp-win32-x64-cpu.zip', sha256: 'b62b30d4b605f5202c8daa257e90c76ad65d3738de33534e798aecc27363eca8'},
+  'darwin-arm64': {zip: 'whisper-cpp-darwin-arm64.zip', sha256: '87fd08d3f845eb7f127a6437384bad599206fb0724e3b2ddb438ea9b8f4f35be'},
+  'darwin-x64': {zip: 'whisper-cpp-darwin-x64.zip', sha256: '72532174aed6fa44c683a5ffaca722186a9f1ce30035ae00ab1db8cc9ffc8be3'},
+  'linux-x64': {zip: 'whisper-cpp-linux-x64-cpu.zip', sha256: '9e3413acfe44abe15ab21a1d8b516572a71c632046faaafadbbba78ba17c9669'},
+}
+
+// multilingual, 148 MB: the smallest model that transcribes well
+const WHISPER_MODEL = {
+  name: 'ggml-base.bin',
+  url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin',
+  sha256: '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe',
+}
+// a 148 MB model needs longer than the 5 min yt-dlp gets: 30 min allows ~85 KB/s
+const MODEL_FETCH_TIMEOUT_MS = 30 * 60 * 1000
+
+/** whisper-cli and the model, each fetched and verified on first use. */
+export async function ensureWhisper(onStatus: (message: string) => void, signal?: AbortSignal): Promise<Whisper> {
+  const build = WHISPER_BUILDS[`${process.platform}-${process.arch}`]
+  if (!build) throw new Error(`Transcribing isn’t available on this system (${process.platform}/${process.arch}).`)
+  const dir = path.join(ANTOINE_DIR, `whisper-${WHISPER_TAG}`)
+  const cli = path.join(dir, build.zip.replace(/\.zip$/, process.platform === 'win32' ? '.exe' : ''))
+  if (!(await commandWorks(cli, ['--help']))) await installWhisper(build, dir, cli, onStatus, signal)
+  return {cli, model: await ensureModel(onStatus, signal)}
+}
+
+/** Zips open with the system's own tools: Windows 10+ and macOS ship a bsdtar that reads them. */
+function unzipCommand(zip: string, into: string): [string, string[]] {
+  if (process.platform === 'win32') return [path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', into]]
+  if (process.platform === 'darwin') return ['/usr/bin/tar', ['-xf', zip, '-C', into]]
+  return ['unzip', ['-q', '-o', zip, '-d', into]]
+}
+
+async function installWhisper(
+  build: {zip: string; sha256: string},
+  dir: string,
+  cli: string,
+  onStatus: (message: string) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const label = 'first transcription: fetching whisper.cpp'
+  onStatus(`${label}…`)
+  const tmp = `${dir}.${process.pid}-${randomUUID()}`
+  try {
+    await fs.mkdir(tmp, {recursive: true})
+    const zip = path.join(tmp, build.zip)
+    await withFetchLimit(
+      signal,
+      async limit => downloadVerified(await fetch(`${WHISPER_RELEASE}/${build.zip}`, {signal: limit}), zip, build.sha256, limit, onStatus, label, 'whisper.cpp'),
+      'whisper.cpp',
+    )
+    const [unzip, args] = unzipCommand(zip, tmp)
+    if ((await commandOutput(unzip, args, 60_000)) === undefined) throw new Error('Couldn’t unpack whisper.cpp. Try again.')
+    await fs.rm(zip)
+    const unpacked = path.join(tmp, path.basename(cli))
+    await fs.chmod(unpacked, 0o755)
+    if (!(await commandWorks(unpacked, ['--help']))) throw new Error('The downloaded whisper.cpp can’t run on this system.')
+    await fs.rm(dir, {recursive: true, force: true}) // a broken earlier copy
+    await fs.rename(tmp, dir)
+  } catch (error) {
+    // another Antoine installed it first: use theirs
+    if (await commandWorks(cli, ['--help'])) return
+    throw error
+  } finally {
+    await fs.rm(tmp, {recursive: true, force: true})
+  }
+}
+
+async function ensureModel(onStatus: (message: string) => void, signal?: AbortSignal): Promise<string> {
+  const model = path.join(path.dirname(ANTOINE_DIR), 'models', WHISPER_MODEL.name)
+  // only a verified download is ever renamed to this name
+  if (await fs.stat(model).then(stats => stats.isFile(), () => false)) return model
+  const label = 'first transcription: fetching the speech model'
+  onStatus(`${label}…`)
+  await fs.mkdir(path.dirname(model), {recursive: true})
+  const tmp = `${model}.${process.pid}-${randomUUID()}.download`
+  try {
+    await withFetchLimit(
+      signal,
+      async limit => downloadVerified(await fetch(WHISPER_MODEL.url, {signal: limit}), tmp, WHISPER_MODEL.sha256, limit, onStatus, label, 'the speech model'),
+      'the speech model',
+      MODEL_FETCH_TIMEOUT_MS,
+    )
+    await fs.rename(tmp, model)
+  } finally {
+    await fs.rm(tmp, {force: true})
+  }
+  return model
 }

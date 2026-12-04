@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadOptions} from '../../../src/lib/ytdlp.js'
-import {createHandlers, isMediaFile} from './ipc.js'
+import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 
 // The window is the less-trusted side: these check that nothing it sends gets
 // executed or written as given, using a fake engine (no yt-dlp, no network).
@@ -127,6 +127,26 @@ test('abortAll gives up waiting after its cap', async () => {
   const keepAlive = setInterval(() => {}, 1000) // the cap's timer is unref'd, as it must not hold the app open
   await handlers.abortAll(20) // resolves even though the run never settles
   clearInterval(keepAlive)
+})
+
+test('a burst of progress reaches the window once per interval, but every new part gets through', async () => {
+  const {handlers} = setup({
+    downloadWithRefresh: async (_opts, events) => {
+      for (let i = 0; i < 1000; i++) {
+        events.onProgress({downloadedBytes: i, part: i < 500 ? 0 : 1, totalParts: 2})
+      }
+      events.onProcessing()
+      return 'C:/Downloads/a.mp4'
+    },
+  })
+  const {probeId} = await probed(handlers)
+  const sent: RunEvent[] = []
+  await handlers.download('d1', probeId, 0, event => sent.push(event))
+  // the loop runs well inside one interval: the first event of each part, then processing
+  assert.deepEqual(
+    sent.map(event => (event.type === 'progress' ? `part ${event.progress.part}` : event.type)),
+    ['part 0', 'part 1', 'processing'],
+  )
 })
 
 test('only a file this app downloaded may be shown in Explorer', async () => {

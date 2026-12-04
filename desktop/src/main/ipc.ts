@@ -16,6 +16,7 @@ type Deps = Engine & {outDir: () => string}
 type Send = (event: RunEvent) => void
 
 const MAX_URL_LENGTH = 4096
+const PROGRESS_INTERVAL_MS = 100
 
 /**
  * Video and audio files are opened with their default app; anything else is
@@ -97,6 +98,17 @@ export function createHandlers(deps: Deps) {
       const choice = probe && typeof choiceIndex === 'number' && Number.isInteger(choiceIndex) ? probe.choices[choiceIndex] : undefined
       if (!probe || !choice || !ytdlp) return Promise.reject(new Error('Bad request.'))
       const binary = ytdlp
+      // yt-dlp prints progress unthrottled; each event costs an IPC message, a taskbar update
+      // and a render, and the bar can show ~10 a second. A new part always goes through.
+      let sentAt = 0
+      let sentPart = -1
+      const sendProgress = (progress: DownloadProgress) => {
+        const now = Date.now()
+        if (progress.part === sentPart && now - sentAt < PROGRESS_INTERVAL_MS) return
+        sentAt = now
+        sentPart = progress.part
+        send({type: 'progress', progress})
+      }
       return track(id, async signal => {
         const filepath = await deps.downloadWithRefresh(
           {
@@ -108,7 +120,7 @@ export function createHandlers(deps: Deps) {
             infoJsonPath: probe.infoJsonPath,
           },
           {
-            onProgress: progress => send({type: 'progress', progress}),
+            onProgress: sendProgress,
             onProcessing: () => send({type: 'processing'}),
             onRefresh: () => send({type: 'refresh'}),
           },

@@ -256,8 +256,13 @@ export const outOfAsar = (file: string) => file.replace(/app\.asar(?=[\\/])/, 'a
  * Find ffmpeg for stream merging / mp3 extraction: system install first,
  * ffmpeg-static as fallback. Returns undefined if neither exists — yt-dlp
  * still works for single-file formats without it.
+ * Looked up once per process: otherwise every download waits on one or two ffmpeg starts.
+ * shortcut: an ffmpeg installed while the app runs is only seen after a restart.
  */
-export async function findFfmpeg(): Promise<string | undefined> {
+export const findFfmpeg = (): Promise<string | undefined> => (ffmpegLookup ??= lookUpFfmpeg())
+let ffmpegLookup: Promise<string | undefined> | undefined
+
+async function lookUpFfmpeg(): Promise<string | undefined> {
   if (await commandWorks('ffmpeg', ['-version'])) return undefined // on PATH, yt-dlp finds it itself
   try {
     const mod = await import('ffmpeg-static')

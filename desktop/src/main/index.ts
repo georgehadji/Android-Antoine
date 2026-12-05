@@ -6,11 +6,13 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   nativeTheme,
   Notification,
   shell,
   systemPreferences,
+  Tray,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type NativeImage,
@@ -30,6 +32,8 @@ const outDir = () => settings.outDir ?? app.getPath('downloads')
 const handlers = createHandlers({...nodeEngine, actions: ACTIONS, outDir, cookiesFrom: () => settings.cookiesFrom})
 const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
+let tray: Tray | undefined // held, or it can be collected and vanish from the tray
+let quitting = false // until the user quits, closing or minimizing only hides the window
 let toast: Notification | undefined // held, or it can be collected before it is clicked
 let updateReady: string | undefined // the version waiting to be installed
 
@@ -124,13 +128,19 @@ function registerIpc() {
   }))
   handle(INVOKE.ensure, (event, id) => handlers.ensure(id, emitter(event, id)))
   handle(INVOKE.probe, (_event, id, url) => handlers.probe(id, url))
-  handle(INVOKE.download, async (event, id, probeId, index) => {
+  handle(INVOKE.download, async (event, id, probeId, index, clip) => {
     const send = emitter(event, id)
     try {
-      const file = await handlers.download(id, probeId, index, runEvent => {
-        showTaskbarProgress(runEvent)
-        send(runEvent)
-      })
+      const file = await handlers.download(
+        id,
+        probeId,
+        index,
+        runEvent => {
+          showTaskbarProgress(runEvent)
+          send(runEvent)
+        },
+        clip,
+      )
       const icon = await app.getFileIcon(file).catch(() => undefined)
       if (icon) fileIcons.set(file, icon)
       notifySaved(file)
@@ -202,6 +212,27 @@ function registerIpc() {
   })
 }
 
+function showWindow() {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+/** The tray icon is the way back to a hidden window, and the way to really quit. */
+async function createTray() {
+  // the app's own icon, from its .exe: nothing extra to ship
+  const icon = await app.getFileIcon(process.execPath, {size: 'small'}).catch(() => nativeImage.createEmpty())
+  tray = new Tray(icon)
+  tray.setToolTip('Antoine')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    {label: 'Show Antoine', click: showWindow},
+    {type: 'separator'},
+    {label: 'Quit', click: () => app.quit()},
+  ]))
+  tray.on('click', showWindow)
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 560,
@@ -228,6 +259,13 @@ function createWindow() {
     return {action: 'deny'}
   })
   win.webContents.on('will-navigate', event => event.preventDefault())
+  // – and × send the window to the tray; downloads keep going there
+  win.on('minimize', () => win?.hide())
+  win.on('close', event => {
+    if (quitting) return
+    event.preventDefault()
+    win?.hide()
+  })
   win.on('closed', () => {
     win = undefined
   })
@@ -242,8 +280,7 @@ if (!app.requestSingleInstanceLock()) {
   // a second launch focuses this window, and a link it was given lands in the box
   app.on('second-instance', (_event, argv) => {
     if (!win) return
-    if (win.isMinimized()) win.restore()
-    win.focus()
+    showWindow()
     const url = urlArgument(argv)
     if (url) win.webContents.send(PUSH.openUrl, url)
   })
@@ -251,6 +288,7 @@ if (!app.requestSingleInstanceLock()) {
   // stop yt-dlp, remove its partial files and release info files before the process exits
   let cleanedUp = false
   app.on('before-quit', event => {
+    quitting = true
     if (cleanedUp) return
     event.preventDefault()
     cleanedUp = true
@@ -263,6 +301,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.on('updated', () => win?.setTitleBarOverlay({color: '#00000000', symbolColor: symbolColor(), height: 36}))
     registerIpc()
     createWindow()
+    void createTray()
     checkForAppUpdate()
   })
 }

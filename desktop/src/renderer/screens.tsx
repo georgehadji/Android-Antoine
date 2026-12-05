@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import logoDark from '../../../assets/logo-dark.svg'
 import logoLight from '../../../assets/logo-light.svg'
 import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.js'
+import {parseClip, type Clip} from '../../../src/lib/clip.js'
 import type {Platform} from '../../../src/lib/platforms.js'
 import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
@@ -176,11 +177,22 @@ export function PickingScreen(props: {
   info?: VideoInfo
   platform?: Platform
   choices: DownloadChoice[]
-  onPick: (index: number) => void
+  onPick: (index: number, clip?: Clip) => void
   onBack: () => void
 }) {
   const {choices, onPick} = props
   const [selected, setSelected] = useState(0)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [clipError, setClipError] = useState<string>()
+  // only a video or its sound has a part to cut; captions don't
+  const clippable = (index: number) => choices[index]?.kind === 'video' || choices[index]?.kind === 'audio'
+  const duration = props.info?.duration
+  const pickAt = (index: number) => {
+    const clip = clippable(index) ? parseClip(from, to, duration) : undefined
+    if (clip && 'error' in clip) return setClipError(clip.error)
+    onPick(index, clip)
+  }
   // one group per kind, in the order the kinds first appear: video, audio, then the plugins' (captions…)
   const kinds = [...new Set(choices.map(choice => choice.kind))]
   const groups = kinds.map(kind => [sentence(kind), choices.flatMap((choice, index) => (choice.kind === kind ? [{choice, index}] : []))] as const)
@@ -192,7 +204,7 @@ export function PickingScreen(props: {
       className="stack"
       onSubmit={event => {
         event.preventDefault()
-        onPick(selected)
+        pickAt(selected)
       }}
     >
       <VideoHeader info={props.info} detail={[props.info?.uploader ?? '', props.platform?.label ?? '']} />
@@ -209,7 +221,7 @@ export function PickingScreen(props: {
                   {items.map(({choice, index}) => {
                     const {name, detail} = splitLabel(choice.label)
                     return (
-                      <label key={index} className={index === selected ? 'choice selected' : 'choice'} onDoubleClick={() => onPick(index)}>
+                      <label key={index} className={index === selected ? 'choice selected' : 'choice'} onDoubleClick={() => pickAt(index)}>
                         <input type="radio" name="format" checked={index === selected} onChange={() => setSelected(index)} autoFocus={index === selected} />
                         <span className="lbl">{name}</span>
                         {index === best && <span className="tag">Best</span>}
@@ -222,6 +234,35 @@ export function PickingScreen(props: {
             ),
         )}
       </div>
+      {clippable(selected) && (
+        <div className="clip" role="group" aria-label="Only part of it">
+          <span className="clip-label">Only part</span>
+          <label className="field small">
+            <input
+              aria-label="Start, minutes:seconds"
+              placeholder="0:00"
+              inputMode="numeric"
+              value={from}
+              onChange={event => (setFrom(event.target.value), setClipError(undefined))}
+            />
+          </label>
+          <span aria-hidden="true">–</span>
+          <label className="field small">
+            <input
+              aria-label="End, minutes:seconds"
+              placeholder={duration ? formatDuration(duration) : 'end'}
+              inputMode="numeric"
+              value={to}
+              onChange={event => (setTo(event.target.value), setClipError(undefined))}
+            />
+          </label>
+        </div>
+      )}
+      {clipError && (
+        <p className="caption-text hint" role="alert">
+          {clipError}
+        </p>
+      )}
       <div className="actions">
         <button type="button" className="pill ghost" onClick={props.onBack}>
           <Icon name="chevron-left" size={16} />

@@ -1,6 +1,7 @@
 import {spawn, type ChildProcess} from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import {clipLabel, type Clip} from './clip.js'
 import {debug} from './debug.js'
 import {formatBytes, stripControlChars} from './format.js'
 import {saveInfoJson, sweepStaleInfoFiles} from './info-files.js'
@@ -342,9 +343,13 @@ export type DownloadOptions = {
   silenceLimitMs?: number
   /** Sign in with this browser's cookies (yt-dlp's --cookies-from-browser). */
   cookiesFromBrowser?: string
+  /** Save only this part of the video. */
+  clip?: Clip
 }
 
 export function downloadArgs(opts: DownloadOptions): string[] {
+  const {clip} = opts
+  const template = opts.choice.template ?? OUTPUT_TEMPLATE
   const args = [
     ...(opts.infoJsonPath ? ['--load-info-json', opts.infoJsonPath] : [opts.url]),
     ...opts.choice.args,
@@ -362,8 +367,11 @@ export function downloadArgs(opts: DownloadOptions): string[] {
     '--no-simulate',
     '-o',
     // a literal % in the folder name must not start a template field (%% is a literal %)
-    path.join(opts.outDir.replaceAll('%', '%%'), opts.choice.template ?? OUTPUT_TEMPLATE),
+    // a clip's name says which part it is, so it never takes the place of the whole video
+    path.join(opts.outDir.replaceAll('%', '%%'), clip ? template.replace(/(\.%\(ext\)s)$/, ` ${clipLabel(clip)}$1`) : template),
   ]
+  // only the part is fetched; cuts land on keyframes made at the times asked, not the nearest ones
+  if (clip) args.push('--download-sections', `*${clip.start}-${clip.end ?? 'inf'}`, '--force-keyframes-at-cuts')
   if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
   args.push(...cookieArgs(opts.cookiesFromBrowser))
   return args

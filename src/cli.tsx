@@ -26,11 +26,14 @@ const HELP = `
     $ antoine                 (prompts for a url)
     $ antoine --mp3 -o ~/Music https://youtu.be/dQw4w9WgXcQ
     $ antoine --best --playlist https://www.youtube.com/playlist?list=…
+    $ antoine --mp3 --clip 1:20-2:05 https://youtu.be/dQw4w9WgXcQ
 
   Options
     --best          download the best quality as mp4, then exit
     --mp3           download audio only as mp3, then exit
     --playlist      with --best/--mp3: every video of a playlist link
+    --clip <a-b>    with --best/--mp3: only the part from a to b, like 1:20-2:05
+                    (1:20- runs to the end, -2:05 starts at the beginning)
 ${ACTIONS.map(({id, help}) => {
   const [first, ...rest] = help.split('\n')
   return [`    ${`--${id}`.padEnd(16)}with --best/--mp3: ${first}`, ...rest.map(line => `${' '.repeat(20)}${line}`)].join('\n')
@@ -74,7 +77,7 @@ if (args.best || args.mp3) {
   const io = {out: (line: string) => console.log(line), err: (text: string) => process.stderr.write(text), isTTY: Boolean(process.stderr.isTTY)}
   process.exit(
     await runHeadless(
-      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), actions: args.actions, outDir},
+      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), actions: args.actions, outDir, ...(args.clip ? {clip: args.clip} : {})},
       io,
       controller.signal,
     ),

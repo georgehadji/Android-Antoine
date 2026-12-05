@@ -973,3 +973,25 @@ select.pill {
     outline: 2px solid Highlight;
   }
 }
+
+/* the optional part of a video to save, under the formats */
+.clip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--secondary);
+}
+.clip-label {
+  flex: none;
+  font-size: 13px;
+  margin-right: 4px;
+}
+.field.small {
+  height: 38px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+}

@@ -89,6 +89,19 @@ test('a download uses main’s own yt-dlp, folder, link and format, not anything
   ])
 })
 
+test('a clip goes to the download only when it makes sense and the format is a video or its sound', async () => {
+  const {handlers, log} = setup()
+  const {probeId, choices} = await probed(handlers)
+  const clipped = choices.findIndex(choice => choice.kind === 'video' || choice.kind === 'audio')
+  await handlers.download('d1', probeId, clipped, noSend, {start: 80, end: 125})
+  assert.deepEqual((log.downloads.at(-1) as {clip?: unknown}).clip, {start: 80, end: 125})
+  for (const bad of [{start: 9, end: 3}, {start: '1'}, 'all']) {
+    await assert.rejects(handlers.download('d1', probeId, clipped, noSend, bad), /Bad request/)
+  }
+  const other = choices.findIndex(choice => choice.kind !== 'video' && choice.kind !== 'audio')
+  if (other >= 0) await assert.rejects(handlers.download('d1', probeId, other, noSend, {start: 0, end: 5}), /Bad request/)
+})
+
 test('an unknown probe or a format outside the list is refused', async () => {
   const {handlers, log} = setup()
   const {probeId} = await probed(handlers)

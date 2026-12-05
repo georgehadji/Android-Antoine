@@ -172,3 +172,13 @@ test('downloadArgs escapes a literal % in the output folder, not in the template
   const template = args[args.indexOf('-o') + 1]!
   assert.ok(template.startsWith(path.join('/x/100%%(id)s', '%(title)')), template)
 })
+
+test('a clip fetches only its part, cut at the times asked, under a name that says which part', () => {
+  const opts = {ytdlp: 'yt-dlp', url: 'https://youtu.be/abc', choice: BEST_CHOICE, outDir: '/out'}
+  const args = downloadArgs({...opts, clip: {start: 80, end: 125}})
+  const at = args.indexOf('--download-sections')
+  assert.deepEqual(args.slice(at, at + 3), ['--download-sections', '*80-125', '--force-keyframes-at-cuts'])
+  assert.ok(args[args.indexOf('-o') + 1]!.endsWith(' clip 1m20s-2m05s.%(ext)s'))
+  assert.ok(downloadArgs({...opts, clip: {start: 80}}).includes('*80-inf'))
+  assert.equal(downloadArgs(opts).includes('--download-sections'), false)
+})

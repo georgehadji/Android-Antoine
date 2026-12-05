@@ -3,6 +3,7 @@ import {detectPlatform, isProbablyUrl, type Platform} from './platforms.js'
 import type {addToHistory, loadHistory} from './history.js'
 import type {discardInfoJson} from './info-files.js'
 import type {ensureYtDlp, findFfmpeg} from './provision.js'
+import type {Clip} from './clip.js'
 import type {buildChoices, downloadWithRefresh, probe, DownloadChoice, DownloadProgress, VideoInfo} from './ytdlp.js'
 
 export type Outcome = {filepath?: string}
@@ -146,7 +147,8 @@ export function useDownloadFlow({
     void startProbe(trimmed)
   }
 
-  const pick = (index: number) => {
+  /** `clip`: save only that part of the video. */
+  const pick = (index: number, clip?: Clip) => {
     const choice = choices[index]
     if (!choice) return
     const controller = new AbortController()
@@ -163,7 +165,7 @@ export function useDownloadFlow({
         const ffmpegLocation = await engine.findFfmpeg()
         // reuse the probe's metadata — starts immediately instead of re-extracting
         const filepath = await engine.downloadWithRefresh(
-          {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir, infoJsonPath: infoJsonRef.current},
+          {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir, infoJsonPath: infoJsonRef.current, ...(clip ? {clip} : {})},
           {
             ...handlers,
             // media urls in the cached info can expire — the retry re-extracts

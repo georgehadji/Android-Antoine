@@ -55,6 +55,17 @@ With `--playlist`, videos that fail (private, removed) are skipped; the rest
 are saved and Antoine exits `1` with the reason on stderr. In the interactive
 app a playlist link shows a message pointing you to `--playlist`.
 
+To keep only part of a video, give `--clip` a start and an end
+(`seconds`, `m:ss` or `h:mm:ss`). Leave one side empty for the beginning or the
+end. The file name says which part it is:
+
+```sh
+$ antoine --mp3 --clip 1:20-2:05 <url>   # …  clip 1m20s-2m05s.mp3
+$ antoine --best --clip 10:00- <url>     # from 10:00 to the end
+```
+
+In the desktop app, the **Only part** fields under the formats do the same.
+
 ### File actions
 
 Plugins can act on what you saved. Flags run in the order you give them, and

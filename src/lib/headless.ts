@@ -1,4 +1,5 @@
 import {ACTIONS, type FileAction} from '../plugins/index.js'
+import type {Clip} from './clip.js'
 import {formatSpeed} from './format.js'
 import {ensureYtDlp, findFfmpeg} from './provision.js'
 import {BEST_CHOICE, download, MP3_CHOICE, type DownloadProgress} from './ytdlp.js'
@@ -12,6 +13,8 @@ export type HeadlessOptions = {
   /** every video of a playlist link, not just one. */
   playlist: boolean
   outDir: string
+  /** Only this part of the video. */
+  clip?: Clip
 }
 
 export type HeadlessReport = {
@@ -43,6 +46,7 @@ export async function downloadHeadless(
       choice: opts.audio ? MP3_CHOICE : BEST_CHOICE,
       outDir: opts.outDir,
       playlist: opts.playlist,
+      ...(opts.clip ? {clip: opts.clip} : {}),
     },
     {
       onProgress,

@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto'
+import {isClip, type Clip} from '../../../src/lib/clip.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
@@ -106,10 +107,12 @@ export function createHandlers(deps: Deps) {
       })
     },
 
-    download: (id: unknown, probeId: unknown, choiceIndex: unknown, send: Send): Promise<string> => {
+    download: (id: unknown, probeId: unknown, choiceIndex: unknown, send: Send, clip?: unknown): Promise<string> => {
       const probe = typeof probeId === 'string' ? probes.get(probeId) : undefined
       const choice = probe && typeof choiceIndex === 'number' && Number.isInteger(choiceIndex) ? probe.choices[choiceIndex] : undefined
-      if (!probe || !choice || !ytdlp) return Promise.reject(new Error('Bad request.'))
+      // a clip is a part of a video or its sound; other choices (captions) have no part to cut
+      const clipOk = clip === undefined || (isClip(clip) && (choice?.kind === 'video' || choice?.kind === 'audio'))
+      if (!probe || !choice || !ytdlp || !clipOk) return Promise.reject(new Error('Bad request.'))
       const binary = ytdlp
       // yt-dlp prints progress unthrottled; each event costs an IPC message, a taskbar update
       // and a render, and the bar can show ~10 a second. A new part always goes through.
@@ -133,6 +136,7 @@ export function createHandlers(deps: Deps) {
             outDir: deps.outDir(),
             infoJsonPath: probe.infoJsonPath,
             ...(cookiesFromBrowser ? {cookiesFromBrowser} : {}),
+            ...(clip ? {clip: clip as Clip} : {}),
           },
           {
             onProgress: sendProgress,

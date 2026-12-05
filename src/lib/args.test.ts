@@ -107,3 +107,15 @@ test('auto delegates to terminal colors while forced modes own the full surface'
   assert.equal(themeFor('dark').background, '#18181b')
   assert.equal(themeFor('dark').primary, '#ffffff')
 })
+
+test('--clip takes a start and end, either side open, with --best or --mp3 only', () => {
+  const url = 'https://example.com/v'
+  assert.deepEqual(parseArgs(['--mp3', '--clip', '1:20-2:05', url]).clip, {start: 80, end: 125})
+  assert.deepEqual(parseArgs(['--best', '--clip=1:20-', url]).clip, {start: 80})
+  assert.deepEqual(parseArgs(['--best', '--clip', '-0:30', url]).clip, {start: 0, end: 30})
+  assert.match(parseArgs(['--best', '--clip', '2:05-1:20', url]).error ?? '', /--clip needs a start and end.*after the start/)
+  assert.match(parseArgs(['--best', '--clip', '1:20', url]).error ?? '', /--clip needs a start and end/)
+  assert.match(parseArgs(['--best', '--clip', url]).error ?? '', /--clip needs a start and end/)
+  assert.match(parseArgs(['--clip', '1:20-2:05', url]).error ?? '', /--clip needs --best or --mp3/)
+  assert.match(parseArgs(['--best', '--playlist', '--clip', '0-5', url]).error ?? '', /not both/)
+})

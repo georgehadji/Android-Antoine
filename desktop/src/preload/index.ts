@@ -1,5 +1,6 @@
 import {contextBridge, ipcRenderer, type IpcRendererEvent} from 'electron'
 import {eventChannel, INVOKE, PUSH, SEND, type InvokeChannel, type SendChannel} from '../main/channels.js'
+import type {Clip} from '../../../src/lib/clip.js'
 import type {ActionInfo, ProbeReply, RunEvent} from '../main/ipc.js'
 import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 
@@ -28,8 +29,9 @@ const api = {
   ensure: (id: string, onStatus: (message: string) => void) =>
     withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<void>(INVOKE.ensure, id)),
   probe: (id: string, url: string) => call<ProbeReply>(INVOKE.probe, id, url),
-  download: (id: string, probeId: string, choiceIndex: number, onEvent: (event: RunEvent) => void) =>
-    withEvents(id, onEvent, () => call<string>(INVOKE.download, id, probeId, choiceIndex)),
+  /** `clip`: save only that part of the video. */
+  download: (id: string, probeId: string, choiceIndex: number, clip: Clip | undefined, onEvent: (event: RunEvent) => void) =>
+    withEvents(id, onEvent, () => call<string>(INVOKE.download, id, probeId, choiceIndex, clip)),
   /** The plugin actions for a file this app saved (Transcribe…). */
   actions: (file: string) => call<ActionInfo[]>(INVOKE.actions, file),
   /** Run one on that file; resolves with the files it wrote, the one to show first. Status lines read like "transcribing… 42%". */

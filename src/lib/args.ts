@@ -1,5 +1,6 @@
 import os from 'node:os'
 import {isThemeMode, type ThemeMode} from '../theme-mode.js'
+import {parseClip, type Clip} from './clip.js'
 import {isProbablyUrl} from './platforms.js'
 
 export type CliArgs = {
@@ -14,6 +15,8 @@ export type CliArgs = {
   playlist?: true
   /** Plugin actions to run on each saved file, by id (--transcribe…; scriptable mode only). */
   actions: string[]
+  /** Save only this part of the video (--clip 1:20-2:05; scriptable mode only). */
+  clip?: Clip
   outDir?: string
   error?: string
 }
@@ -37,6 +40,13 @@ export function parseArgs(args: string[], actionIds: readonly string[] = []): Cl
       result.playlist = true
     } else if (arg.startsWith('--') && actionIds.includes(arg.slice(2))) {
       if (!result.actions.includes(arg.slice(2))) result.actions.push(arg.slice(2))
+    } else if (arg === '--clip' || arg.startsWith('--clip=')) {
+      const value = arg === '--clip' ? args[++index] : arg.slice('--clip='.length)
+      // "1:20-2:05", "1:20-" (to the end) or "-2:05" (from the start)
+      const [from, to, extra] = (value ?? '').split('-')
+      const clip = value && extra === undefined && to !== undefined ? parseClip(from!, to) : {error: ''}
+      if (!clip || 'error' in clip) return {...result, error: `--clip needs a start and end, like 1:20-2:05${clip?.error ? ` (${clip.error})` : ''}`}
+      result.clip = clip
     } else if (arg === '-o' || arg === '--output') {
       const value = args[++index]
       if (!value) return {...result, error: `${arg} needs a folder`}
@@ -74,6 +84,8 @@ export function parseArgs(args: string[], actionIds: readonly string[] = []): Cl
   const scripted = result.best || result.mp3
   if (scripted && !result.initialUrl) return {...result, error: '--best and --mp3 need a url'}
   if (result.playlist && !scripted) return {...result, error: '--playlist needs --best or --mp3'}
+  if (result.clip && !scripted) return {...result, error: '--clip needs --best or --mp3'}
+  if (result.clip && result.playlist) return {...result, error: 'use either --clip or --playlist, not both'}
   if (result.actions.length > 0 && !scripted) return {...result, error: `--${result.actions[0]} needs --best or --mp3`}
   return result
 }

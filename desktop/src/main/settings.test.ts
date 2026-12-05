@@ -30,6 +30,16 @@ test('settings survive a save and load, and a missing file gives the defaults', 
   fs.rmSync(dir, {recursive: true, force: true})
 })
 
+test('a save that fails says so, and leaves the saved settings as they were', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-settings-'))
+  const file = path.join(dir, 'settings.json')
+  saveSettings(file, {theme: 'dark'})
+  fs.mkdirSync(`${file}.tmp`) // the temp name is taken, so the write fails
+  assert.throws(() => saveSettings(file, {theme: 'light', cookiesFrom: 'firefox'}))
+  assert.deepEqual(loadSettings(file), {theme: 'dark'})
+  fs.rmSync(dir, {recursive: true, force: true})
+})
+
 test('usableAccent keeps only accents that white text can sit on', () => {
   assert.equal(usableAccent('0078d4ff'), '#0078d4') // Windows' default blue, 4.53:1
   assert.equal(usableAccent('8E8CD8FF'), undefined) // light lavender

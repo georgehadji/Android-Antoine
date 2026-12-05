@@ -11,8 +11,7 @@ export function runTool(command: string, args: string[], onLine: (line: string) 
     // one line buffer per stream, so a half line on one is never glued to the other's
     const lines = (keep: boolean) => {
       let buffer = ''
-      return (chunk: Buffer) => {
-        const text = chunk.toString('utf8')
+      return (text: string) => {
         if (keep) tail = (tail + text).slice(-2000)
         buffer += text
         const done = buffer.split(/\r?\n/)
@@ -20,6 +19,9 @@ export function runTool(command: string, args: string[], onLine: (line: string) 
         for (const line of done) onLine(line)
       }
     }
+    // decoded per stream, so a character split across two chunks (a Greek file name in an error) stays whole
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
     child.stdout.on('data', lines(false))
     child.stderr.on('data', lines(true))
     child.on('error', reject)

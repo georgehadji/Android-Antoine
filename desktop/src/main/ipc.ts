@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {isClip, type Clip} from '../../../src/lib/clip.js'
+import {hasSound} from '../../../src/lib/media.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
 import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
@@ -25,6 +26,12 @@ export type ActionInfo = Pick<FileAction, 'id' | 'label' | 'icon'>
 type Deps = Engine & {actions: readonly FileAction[]; outDir: () => string; cookiesFrom: () => string | undefined; better?: () => boolean}
 type Send = (event: RunEvent) => void
 
+/**
+ * yt-dlp's errors for a Chromium browser's cookies: the database is locked while the browser runs, and since
+ * app-bound encryption (Chrome 127+, Edge) it can't be decrypted at all (yt-dlp issues 7271, 10927).
+ */
+const UNREADABLE_COOKIES = /Could not copy \w+ cookie database|Failed to decrypt with DPAPI/
+
 const MAX_URL_LENGTH = 4096
 const PROGRESS_INTERVAL_MS = 100
 
@@ -33,8 +40,7 @@ const PROGRESS_INTERVAL_MS = 100
  * only shown in Explorer. A yt-dlp older than 2024.07.01 doesn't limit the
  * extensions it writes (CVE-2024-38519), so a crafted page could save an .exe.
  */
-export const isMediaFile = (file: string) =>
-  /\.(mp4|m4v|webm|mkv|mov|avi|flv|3gp|ts|mp3|m4a|aac|opus|ogg|oga|wav|flac|weba|srt|txt)$/i.test(file)
+export const isMediaFile = (file: string) => hasSound(file) || /\.(srt|txt)$/i.test(file)
 
 function runId(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 64) throw new Error('Bad request.')
@@ -75,10 +81,19 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  /** A bot check says what gets past it: the sign-in setting, or, with one set, signing that browser in to YouTube. */
+  /**
+   * A bot check says what gets past it: the sign-in setting, or, with one set, signing that browser in to YouTube.
+   * A sign-in browser whose cookies yt-dlp can't read says to use another.
+   */
   function withSignInHint(error: unknown): unknown {
-    if (!isBotCheck(error)) return error
     const browser = deps.cookiesFrom()
+    if (browser && error instanceof Error && UNREADABLE_COOKIES.test(error.message)) {
+      const name = browser[0]!.toUpperCase() + browser.slice(1)
+      return new Error(
+        `Antoine can’t read ${name}’s YouTube sign-in: ${name} keeps it locked away from other programs. In Settings → YouTube sign-in, choose Firefox instead, sign in at youtube.com in Firefox, then try again.`,
+      )
+    }
+    if (!isBotCheck(error)) return error
     if (!browser) {
       return new Error(
         `${(error as Error).message} Or get past it: sign in at youtube.com in your browser, then choose that browser in Settings → YouTube sign-in and try again.`,

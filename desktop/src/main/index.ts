@@ -93,9 +93,16 @@ function settingsReply(): SettingsReply {
   return {theme: settings.theme, folder, folderName: path.basename(folder) || folder, cookiesFrom: settings.cookiesFrom, betterTranscription: settings.betterTranscription === true}
 }
 
+/** Saved first: a change that can't be kept is not applied, so the window keeps showing what is really set. */
 function updateSettings(next: Settings): SettingsReply {
+  try {
+    saveSettings(SETTINGS_FILE, next)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    if (win) void dialog.showMessageBox(win, {type: 'error', message: 'Antoine couldn’t save this setting.', detail: `It is left as it was. Check that you can write to ${SETTINGS_FILE}, then try again.\n\n${reason}`})
+    throw error
+  }
   settings = next
-  saveSettings(SETTINGS_FILE, next)
   nativeTheme.themeSource = next.theme
   return settingsReply()
 }

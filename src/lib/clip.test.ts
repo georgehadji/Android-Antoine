@@ -17,6 +17,9 @@ test('a clip runs from start to end; an empty side is the beginning or the end',
   assert.deepEqual(parseClip('1:20', ''), {start: 80})
   // an end past the video's end is the end
   assert.deepEqual(parseClip('1:20', '9:00', 200), {start: 80})
+  // whole seconds, as the file name shows them, so clips under a second apart never share a name
+  assert.deepEqual(parseClip('1:20.2', '2:04.6'), {start: 80, end: 125})
+  assert.deepEqual(parseClip('1:20.2', '1:20.4'), {error: 'The end must come after the start.'})
 })
 
 test('a clip that can’t be cut says why', () => {

@@ -153,6 +153,29 @@ test('a cancelled setup that still reports a step does not bring the probing scr
   app.unmount()
 })
 
+test('yt-dlp is looked up once, then again after a day, so a long-open app gets its updates', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: 0})
+  let ensured = 0
+  const {flow, app} = setup({
+    ensureYtDlp: async () => {
+      ensured++
+      return 'yt-dlp'
+    },
+  })
+  const probeOnce = async () => {
+    flow().submitUrl(URL_IN)
+    await until(() => flow().phase.name === 'picking')
+    flow().resetToInput()
+  }
+  await probeOnce()
+  await probeOnce()
+  assert.equal(ensured, 1)
+  t.mock.timers.tick(24 * 60 * 60 * 1000 + 1)
+  await probeOnce()
+  assert.equal(ensured, 2)
+  app.unmount()
+})
+
 test('closing the window mid-download aborts it', async () => {
   const seen: {signal?: AbortSignal} = {}
   const {flow, app} = setup({downloadWithRefresh: hangingDownload(seen)})

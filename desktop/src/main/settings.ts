@@ -46,13 +46,12 @@ export function loadSettings(file: string): Settings {
   }
 }
 
+/** Throws when the file can't be written. Written beside it and renamed over it, so a crash mid-write never leaves half a file. */
 export function saveSettings(file: string, settings: Settings) {
-  try {
-    fs.mkdirSync(path.dirname(file), {recursive: true})
-    fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`)
-  } catch {
-    // a setting that fails to persist still applies until the app quits
-  }
+  fs.mkdirSync(path.dirname(file), {recursive: true})
+  const tmp = `${file}.tmp`
+  fs.writeFileSync(tmp, `${JSON.stringify(settings, null, 2)}\n`)
+  fs.renameSync(tmp, file)
 }
 
 /**

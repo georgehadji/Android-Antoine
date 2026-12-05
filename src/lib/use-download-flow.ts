@@ -43,7 +43,9 @@ export type Engine = {
   addToHistory: typeof addToHistory
 }
 
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const RECHECK_YTDLP_MS = 24 * 60 * 60 * 1000
+
+const errorMessage =(error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * The download workflow as a state machine: input → probing → picking →
@@ -68,6 +70,7 @@ export function useDownloadFlow({
   const [info, setInfo] = useState<VideoInfo>()
   const [choices, setChoices] = useState<DownloadChoice[]>([])
   const ytdlpRef = useRef('')
+  const ensuredAtRef = useRef(0)
   const infoJsonRef = useRef<string | undefined>(undefined)
   const abortRef = useRef<AbortController | undefined>(undefined)
   const [phase, setPhase] = useState<Phase>(initialUrl ? {name: 'probing', status: 'warming up…'} : {name: 'input'})
@@ -82,8 +85,12 @@ export function useDownloadFlow({
       const onStatus = (status: string) => {
         if (!controller.signal.aborted) setPhase({name: 'probing', status})
       }
-      const ytdlp = ytdlpRef.current || (await engine.ensureYtDlp(onStatus, controller.signal))
-      ytdlpRef.current = ytdlp
+      // the desktop app can stay open in the tray for weeks; checking again daily lets yt-dlp's fixes arrive
+      if (!ytdlpRef.current || Date.now() - ensuredAtRef.current > RECHECK_YTDLP_MS) {
+        ytdlpRef.current = await engine.ensureYtDlp(onStatus, controller.signal)
+        ensuredAtRef.current = Date.now()
+      }
+      const ytdlp = ytdlpRef.current
       if (controller.signal.aborted) return
       setPhase({name: 'probing', status: 'fetching video info…'})
       const {info: videoInfo, infoJsonPath} = await engine.probe(ytdlp, targetUrl, controller.signal)

@@ -219,6 +219,18 @@ test('a bot check points at the sign-in setting while it is off, and at signing 
   await assert.rejects(other.handlers.probe('p1', LINK), error => (error as Error).message === 'Video unavailable')
 })
 
+test('a Chromium browser whose cookies yt-dlp cannot read points at Firefox', async () => {
+  // yt-dlp 2026.11.23's own lines, from a real Windows machine
+  for (const [browser, failure] of [
+    ['edge', 'Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info'],
+    ['chrome', 'Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info'],
+  ] as const) {
+    const {handlers} = setup({probe: async () => Promise.reject(new Error(failure))}, browser)
+    await handlers.ensure('e1', noSend)
+    await assert.rejects(handlers.probe('p1', LINK), /keeps it locked away from other programs\. In Settings → YouTube sign-in, choose Firefox instead/)
+  }
+})
+
 test('only a file this app downloaded may be shown in Explorer', async () => {
   const {handlers} = setup()
   const {probeId} = await probed(handlers)

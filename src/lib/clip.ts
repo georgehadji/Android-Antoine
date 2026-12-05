@@ -20,9 +20,12 @@ export function parseTime(text: string): number | undefined {
  */
 export function parseClip(from: string, to: string, duration?: number): Clip | {error: string} | undefined {
   if (!from.trim() && !to.trim()) return undefined
-  const start = from.trim() ? parseTime(from) : 0
+  // whole seconds, as the file name (clipLabel) shows them: two clips under a second apart would share a name,
+  // and yt-dlp would hand back the first one instead of cutting the second
+  const whole = (time: number | undefined) => (time === undefined ? undefined : Math.round(time))
+  const start = from.trim() ? whole(parseTime(from)) : 0
   if (start === undefined) return {error: `“${from.trim()}” isn’t a time. Use minutes:seconds, like 1:20.`}
-  const end = to.trim() ? parseTime(to) : undefined
+  const end = to.trim() ? whole(parseTime(to)) : undefined
   if (to.trim() && end === undefined) return {error: `“${to.trim()}” isn’t a time. Use minutes:seconds, like 2:05.`}
   if (end !== undefined && end <= start) return {error: 'The end must come after the start.'}
   if (duration && start >= duration) return {error: `The video is only ${formatDuration(duration)} long.`}

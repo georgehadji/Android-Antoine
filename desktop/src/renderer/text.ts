@@ -31,3 +31,14 @@ export const partLabel = ({part, totalParts}: {part: number; totalParts: number}
 const pathParts = (file: string) => file.split(/[\\/]/)
 export const fileName = (file: string) => pathParts(file).at(-1) ?? file
 export const folderOf = (file: string) => pathParts(file).at(-2) ?? ''
+
+/** The folder an action's outputs share, when it isn't the source's own folder and there is more than one. */
+export function outputFolder(source: string, files: readonly string[]): string | undefined {
+  if (files.length < 2) return undefined
+  const parent = (file: string) => pathParts(file).slice(0, -1).join('/')
+  // Windows paths compare case-insensitively
+  const key = (file: string) => (/^[a-z]:|\\/i.test(file) ? parent(file).toLowerCase() : parent(file))
+  const shared = key(files[0]!)
+  if (shared === key(source) || files.some(file => key(file) !== shared)) return undefined
+  return files[0]!.slice(0, files[0]!.length - fileName(files[0]!).length - 1)
+}

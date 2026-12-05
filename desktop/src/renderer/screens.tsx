@@ -8,7 +8,7 @@ import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
 import type {ActionInfo} from '../main/ipc.js'
 import type {Browser, SettingsReply, Theme, UpdateCheck} from '../main/settings.js'
 import {Icon} from './icons.js'
-import {fileName, folderOf, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
+import {fileName, folderOf, outputFolder, partLabel, readStatus, sentence, shortChoice, shortLink, splitLabel} from './text.js'
 
 type DownloadingPhase = Extract<Phase, {name: 'downloading'}>
 
@@ -311,6 +311,29 @@ function FileCard({filepath, className = ''}: {filepath: string; className?: str
   )
 }
 
+/** Many outputs in a folder of their own (a video's shorts): one card, no drag, no Open, no further actions. */
+function FolderCard({folder, files}: {folder: string; files: readonly string[]}) {
+  const name = fileName(folder)
+  const count = `${files.length} clips`
+  return (
+    <div className="card file-card follow" title={folder} role="group" aria-label={`${count} in “${name}”`}>
+      <div className="icon-tile" aria-hidden="true">
+        <Icon name="folder" />
+      </div>
+      <div className="file-text">
+        <p className="fname">{count}</p>
+        <p className="where">{name}</p>
+      </div>
+      <div className="file-actions">
+        {/* main reveals only files it saved, so this shows the first clip, selected, in its folder */}
+        <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(files[0]!)}>
+          <Icon name="folder" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 type ActionRun =
   | {state: 'idle'}
   | {state: 'running'; id: string; status: string}
@@ -340,6 +363,8 @@ function ActionPanel({action, filepath, ran}: {action: ActionInfo; filepath: str
   if (run.state === 'done') {
     const [first, ...rest] = run.files
     if (!first) return <p className="caption-text hint">{action.label}: done.</p>
+    const folder = outputFolder(filepath, run.files)
+    if (folder) return <FolderCard folder={folder} files={run.files} />
     return (
       <>
         <FileCard filepath={first} className="follow" />

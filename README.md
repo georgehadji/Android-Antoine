@@ -63,7 +63,17 @@ each one also takes the files the earlier ones wrote:
 ```sh
 $ antoine --mp3 --transcribe <url>               # + .txt and .srt transcripts (whisper.cpp)
 $ antoine --mp3 --transcribe --read-aloud <url>  # + the transcript read aloud, .voice.mp3
+$ antoine --best --shorts <url>                  # + short vertical clips, in "<name> shorts/"
+$ antoine --best --shorts --transcribe <url>     # + transcripts of the video and of each clip
 ```
+
+Make shorts needs [OpenShorts](https://github.com/mutonby/openshorts)
+running on your machine (Docker; it picks the moments with Gemini or a local
+LLM). Antoine uploads the video to it, shows its progress, and saves the clips
+as `01 <title>.mp4`, `02 …` in a folder beside the video. Set
+`ANTOINE_OPENSHORTS_URL` if it listens somewhere other than
+`http://127.0.0.1:8000`. Cancel stops Antoine waiting, but OpenShorts has no
+way to stop a job, so it may still finish in its own dashboard.
 
 Read aloud needs the [Voicebox](https://voicebox.sh) app running; it speaks
 with the voice bound to the `antoine` client in Voicebox, else its default
@@ -128,7 +138,10 @@ To try it as a global command without publishing: `npm link`, then run
 
 Antoine is a personal-archiving tool. Downloading content may violate a
 platform's terms of service — only download what you have the right to
-keep, and be excellent to creators.
+keep, and be excellent to creators. The same goes for clips from Make
+shorts: cutting and reposting someone else's video needs their permission,
+or a use that fair use actually covers (commentary, criticism, review), not
+just a credit line.
 
 ## License
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {fileName, folderOf, partLabel, readStatus, shortChoice, shortLink, splitLabel} from './text.js'
+import {fileName, folderOf, outputFolder, partLabel, readStatus, shortChoice, shortLink, splitLabel} from './text.js'
 
 test('the part count starts at 1, as in the terminal app (yt-dlp’s parse state counts from 0)', () => {
   assert.equal(partLabel({part: 0, totalParts: 2}), 'part 1 of 2')
@@ -28,4 +28,15 @@ test('links and paths shorten for display', () => {
   assert.equal(fileName('C:\\Users\\me\\Downloads\\clip.mp4'), 'clip.mp4')
   assert.equal(folderOf('C:\\Users\\me\\Downloads\\clip.mp4'), 'Downloads')
   assert.equal(folderOf('/home/me/Videos/clip.mp4'), 'Videos')
+})
+
+test('outputs in a folder of their own form a folder card; outputs beside the source do not', () => {
+  const win = String.raw`C:\Videos\Talk.mp4`
+  const clips = [String.raw`C:\Videos\Talk shorts\01 Intro.mp4`, String.raw`C:\Videos\Talk shorts\02 End.mp4`]
+  assert.equal(outputFolder(win, clips), String.raw`C:\Videos\Talk shorts`)
+  assert.equal(outputFolder('/v/Talk.mp4', ['/v/Talk shorts/01.mp4', '/v/Talk shorts/02.mp4']), '/v/Talk shorts')
+  assert.equal(outputFolder(win, [String.raw`c:\videos\Talk.srt`, String.raw`C:\Videos\Talk.txt`]), undefined, 'Windows paths ignore case')
+  assert.equal(outputFolder(win, clips.slice(0, 1)), undefined, 'one output keeps its file card')
+  assert.equal(outputFolder('/v/Talk.mp4', ['/v/a/1.mp4', '/v/b/2.mp4']), undefined, 'outputs in different folders')
+  assert.equal(outputFolder('/v/Talk.mp4', []), undefined)
 })

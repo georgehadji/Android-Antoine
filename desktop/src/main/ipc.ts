@@ -75,10 +75,21 @@ export function createHandlers(deps: Deps) {
     }
   }
 
-  /** Without a sign-in set, a bot check gets pointed at the setting that can get past it. */
+  /** A bot check says what gets past it: the sign-in setting, or, with one set, signing that browser in to YouTube. */
   function withSignInHint(error: unknown): unknown {
-    if (!isBotCheck(error) || deps.cookiesFrom()) return error
-    return new Error(`${(error as Error).message} Or sign in with your browser: Settings → YouTube sign-in.`)
+    if (!isBotCheck(error)) return error
+    const browser = deps.cookiesFrom()
+    if (!browser) {
+      return new Error(
+        `${(error as Error).message} Or get past it: sign in at youtube.com in your browser, then choose that browser in Settings → YouTube sign-in and try again.`,
+      )
+    }
+    const name = browser[0]!.toUpperCase() + browser.slice(1)
+    // Chromium browsers lock their cookie file while open; Firefox doesn't
+    const close = browser === 'firefox' ? '' : `, close ${name} completely`
+    return new Error(
+      `YouTube is asking this network to prove it isn’t a bot, and ${name} isn’t signed in to YouTube, so Antoine’s sign-in through it didn’t help. Open ${name}, sign in at youtube.com${close}, then try again here.`,
+    )
   }
 
   function discardProbe(probeId: string) {

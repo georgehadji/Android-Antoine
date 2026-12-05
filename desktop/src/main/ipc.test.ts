@@ -199,14 +199,24 @@ test('the sign-in browser from the settings reaches both the probe and the downl
   assert.equal(log.downloads[0]?.cookiesFromBrowser, 'firefox')
 })
 
-test('a bot check points at the sign-in setting, but only while it is off', async () => {
+test('a bot check points at the sign-in setting while it is off, and at signing the browser in while it is on', async () => {
   const botCheck = {probe: async () => Promise.reject(new Error(BOT_CHECK_MESSAGE))}
   const off = setup(botCheck)
   await off.handlers.ensure('e1', noSend)
-  await assert.rejects(off.handlers.probe('p1', LINK), /Settings → YouTube sign-in/)
-  const on = setup(botCheck, 'firefox')
-  await on.handlers.ensure('e1', noSend)
-  await assert.rejects(on.handlers.probe('p1', LINK), error => (error as Error).message === BOT_CHECK_MESSAGE)
+  await assert.rejects(off.handlers.probe('p1', LINK), /sign in at youtube\.com in your browser, then choose that browser in Settings → YouTube sign-in/)
+  const firefox = setup(botCheck, 'firefox')
+  await firefox.handlers.ensure('e1', noSend)
+  await assert.rejects(firefox.handlers.probe('p1', LINK), error => {
+    const {message} = error as Error
+    return /Firefox isn’t signed in to YouTube/.test(message) && /Open Firefox, sign in at youtube\.com, then try again here\./.test(message)
+  })
+  const chrome = setup(botCheck, 'chrome')
+  await chrome.handlers.ensure('e1', noSend)
+  await assert.rejects(chrome.handlers.probe('p1', LINK), /Open Chrome, sign in at youtube\.com, close Chrome completely, then try again here\./)
+  // anything else passes through untouched
+  const other = setup({probe: async () => Promise.reject(new Error('Video unavailable'))}, 'firefox')
+  await other.handlers.ensure('e1', noSend)
+  await assert.rejects(other.handlers.probe('p1', LINK), error => (error as Error).message === 'Video unavailable')
 })
 
 test('only a file this app downloaded may be shown in Explorer', async () => {

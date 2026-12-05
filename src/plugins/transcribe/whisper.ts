@@ -73,7 +73,7 @@ export async function transcribe(
     await fs.copyFile(`${out}.srt`, target.srt)
     // whisper's own .txt is one line per segment; this reads as text, in paragraphs, or as lyrics for a song
     const srt = await fs.readFile(`${out}.srt`, 'utf8')
-    await fs.writeFile(target.txt, isSong(silences.length, length) ? toLyrics(srt, pauseEnds) : toParagraphs(srt, pauseEnds))
+    await fs.writeFile(target.txt, isSong(silences.length, length, srt) ? toLyrics(srt, pauseEnds) : toParagraphs(srt, pauseEnds))
     return target
   } catch (error) {
     if (signal?.aborted) throw new Error('Transcription cancelled.')

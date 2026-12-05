@@ -68,8 +68,9 @@ $ antoine --best --shorts --transcribe <url>     # + transcripts of the video an
 ```
 
 The `.txt` transcript reads as text in paragraphs. A song (audio over a minute
-that almost never goes quiet) gets lyrics instead: a line per sung phrase and a
-blank line between verses. The `.srt` keeps the timings either way.
+that almost never goes quiet, with words that repeat) gets lyrics instead: a
+line per sung phrase, and a blank line between verses and choruses. Talk over
+background music stays in paragraphs. The `.srt` keeps the timings either way.
 
 Make shorts needs [OpenShorts](https://github.com/mutonby/openshorts)
 running on your machine (Docker; it picks the moments with Gemini or a local

@@ -51,10 +51,36 @@ export function parseDuration(line: string): number | undefined {
   return match ? Math.round(((Number(match[1]) * 60 + Number(match[2])) * 60 + Number(match[3])) * 1000) : undefined
 }
 
-/** Whether audio with these silences (of at least SILENCE_MS) sounds like a song: music rarely goes quiet, speech does. */
-export function isSong(silences: number, durationMs: number): boolean {
+/**
+ * At least this share of a song's 4-word runs occur more than once (choruses, refrains): songs gave
+ * 0.26–0.88 in tests, speech 0.00–0.05, also when someone talks over a music bed.
+ */
+const SONG_REPEATS = 0.15
+
+// a word, or one Chinese or Japanese character, since those are written without spaces
+const WORD = /[぀-ヿ㐀-鿿]|[\p{L}\p{N}']+/gu
+
+/** The share of the transcript's 4-word runs that occur more than once. */
+function repeatedShare(srt: string): number {
+  const words = parseSrt(srt)
+    .map(cue => cue.text)
+    .join(' ')
+    .toLowerCase()
+    .match(WORD) ?? []
+  const runs = words.slice(3).map((_, i) => words.slice(i, i + 4).join(' '))
+  const counts = new Map<string, number>()
+  for (const run of runs) counts.set(run, (counts.get(run) ?? 0) + 1)
+  return runs.length ? runs.filter(run => counts.get(run)! > 1).length / runs.length : 0
+}
+
+/**
+ * Whether a transcript is a song: the audio rarely goes quiet (silences of at least SILENCE_MS),
+ * as music does and speech doesn't, and the words repeat, which tells singing from talk over a music bed.
+ */
+export function isSong(silences: number, durationMs: number, srt: string): boolean {
   // under a minute there is too little to tell; such clips get paragraphs
-  return durationMs >= 60_000 && silences / (durationMs / 60_000) < SONG_SILENCES_PER_MIN
+  if (durationMs < 60_000 || silences / (durationMs / 60_000) >= SONG_SILENCES_PER_MIN) return false
+  return repeatedShare(srt) >= SONG_REPEATS
 }
 
 /**
@@ -83,10 +109,6 @@ export function toParagraphs(srt: string, pauseEnds: readonly number[] = []): st
 
 // whisper's notes on the sound, not words: [MUSIC], (Chanting). Words between ♪ marks are sung, so they stay.
 const SOUND_TAG = /^[[(].*[\])]$|^[♪♫\s]+$/
-/** A cue sung slower than this many characters a second ends on a held note or a break: a stanza end. */
-const SLOW_CPS = 7
-/** Stanzas are at least this many lines, so one slow cue does not split a verse. */
-const MIN_STANZA = 4
 /** Lines longer than this split at commas into parts of at least MIN_PART characters. */
 const LONG_LINE = 40
 const MIN_PART = 15
@@ -116,29 +138,62 @@ function lyricLines(text: string): string[] {
     .map(line => line[0]!.toUpperCase() + line.slice(1))
 }
 
+const plain = (line: string) => line.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim()
+/** A line's first three words, or '' when it has fewer: verses of a song often open the same way. */
+const opening = (line: string) => {
+  const words = line.split(' ')
+  return words.length >= 3 ? words.slice(0, 3).join(' ') : ''
+}
+
 /**
- * A song's transcript as lyrics: a line per sung phrase, a blank line between stanzas. A stanza ends at a
- * sound tag ([MUSIC]), at a long pause (`pauseEnds`, as in toParagraphs), or after a slowly sung cue.
+ * Where stanzas start, from what repeats: a chorus is a run of lines sung again elsewhere, so a stanza
+ * starts where such a run starts or ends, where the stanza's first line comes round again, and where a
+ * line opens like the song's first line. `starts` already holds the breaks heard in the sound.
+ */
+function repeatBreaks(lines: readonly string[], starts: Set<number>): void {
+  const text = lines.map(plain)
+  const same = (i: number, j: number) => i >= 0 && j >= 0 && i < text.length && j < text.length && text[i] === text[j]
+  // the line is sung twice in a row, or with a neighbour somewhere else too
+  const inRepeat = text.map(
+    (_, i) => same(i, i - 1) || same(i, i + 1) || text.some((__, j) => j !== i && same(i, j) && (same(i + 1, j + 1) || same(i - 1, j - 1))),
+  )
+  const songOpening = opening(text[0] ?? '')
+  let start = 0
+  for (let i = 1; i < text.length; i++) {
+    // a stanza's first line again, unless the line is just sung twice in a row
+    const comesRound =
+      (i - start >= 2 && text[i] === text[start] && !same(i, i - 1)) || (songOpening !== '' && opening(text[i]!) === songOpening)
+    if (starts.has(i) || inRepeat[i] !== inRepeat[i - 1] || comesRound) {
+      starts.add(i)
+      start = i
+    }
+  }
+}
+
+/**
+ * A song's transcript as lyrics: a line per sung phrase, a blank line between stanzas. A stanza starts
+ * after a sound tag ([MUSIC]) or a long pause (`pauseEnds`, as in toParagraphs), and where the repeats
+ * show one (repeatBreaks). A one-line stanza joins the one before it.
  */
 export function toLyrics(srt: string, pauseEnds: readonly number[] = []): string {
   const cues = parseSrt(srt)
   // shortcut: whisper often hears a lone "you" in the quiet after the music; drop it only as the last cue
   if (/^you\.?$/i.test(cues.at(-1)?.text ?? '')) cues.pop()
-  const stanzas: string[][] = [[]]
-  const breakStanza = () => {
-    if (stanzas.at(-1)!.length) stanzas.push([])
-  }
+  const lines: string[] = []
+  const starts = new Set<number>()
+  let heardBreak = false
   for (const cue of cues) {
     if (SOUND_TAG.test(cue.text)) {
-      breakStanza()
+      heardBreak = true
       continue
     }
-    if (pauseEnds.some(end => Math.abs(cue.start - end) <= NEAR_MS)) breakStanza()
-    const stanza = stanzas.at(-1)!
-    stanza.push(...lyricLines(cue.text))
-    const seconds = (cue.end - cue.start) / 1000
-    if (stanza.length >= MIN_STANZA && seconds > 0 && cue.text.length / seconds < SLOW_CPS) breakStanza()
+    if (heardBreak || pauseEnds.some(end => Math.abs(cue.start - end) <= NEAR_MS)) starts.add(lines.length)
+    heardBreak = false
+    lines.push(...lyricLines(cue.text))
   }
-  const text = stanzas.filter(stanza => stanza.length).map(stanza => stanza.join('\n')).join('\n\n')
+  repeatBreaks(lines, starts)
+  const sorted = [...starts].filter(i => i > 0 && i < lines.length).sort((a, b) => a - b)
+  const kept = sorted.filter((start, k) => (sorted[k + 1] ?? lines.length) - start >= 2)
+  const text = lines.map((line, i) => (kept.includes(i) ? `\n${line}` : line)).join('\n')
   return text ? `${text}\n` : ''
 }

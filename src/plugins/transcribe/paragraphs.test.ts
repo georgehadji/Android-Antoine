@@ -61,15 +61,60 @@ test('an empty transcript gives an empty file', () => {
   assert.equal(toParagraphs(''), '')
 })
 
-test('a song is audio that rarely goes quiet', () => {
+test('a song is audio that rarely goes quiet, with words that repeat', () => {
   assert.equal(parseDuration('  Duration: 00:04:03.12, start: 0.000000, bitrate: 256 kb/s'), 243_120)
   assert.equal(parseDuration('Stream #0:0: Audio: pcm_s16le'), undefined)
+  const sung = srt([
+    [0, 5, 'Oh, it is what you do to me.'],
+    [5, 10, 'Times Square can shine as bright as you.'],
+    [10, 15, 'Oh, it is what you do to me.'],
+  ])
+  const talk = srt([
+    [0, 5, 'The five-step process: first, make your requirements less dumb.'],
+    [5, 10, 'Second, try very hard to delete the part or process.'],
+  ])
   // songs gave 0.2-4 silences a minute, speech 11-18
-  assert.equal(isSong(2, 243_000), true)
-  assert.equal(isSong(18, 269_000), true)
-  assert.equal(isSong(101, 555_000), false)
+  assert.equal(isSong(2, 243_000, sung), true)
+  assert.equal(isSong(18, 269_000, sung), true)
+  assert.equal(isSong(101, 555_000, sung), false)
+  // talk over a music bed goes as rarely quiet as a song, but doesn't repeat itself
+  assert.equal(isSong(0, 249_000, talk), false)
   // under a minute is too short to tell
-  assert.equal(isSong(0, 45_000), false)
+  assert.equal(isSong(0, 45_000, sung), false)
+})
+
+test('stanzas follow the repeats: a chorus is its own stanza, and a verse starts where the song’s opening comes back', () => {
+  const lyrics = toLyrics(
+    srt([
+      [0, 4, 'Hey there, Delilah, what is it like in New York City?'],
+      [4, 8, 'I am a thousand miles away.'],
+      [8, 12, 'Oh, it is what you do to me.'],
+      [12, 16, 'Oh, it is what you do to me.'],
+      [16, 20, 'Hey there, Delilah, I have got so much left to say.'],
+      [20, 24, 'If every simple song I wrote to you.'],
+      [24, 28, 'Oh, it is what you do to me.'],
+      [28, 32, 'Oh, it is what you do to me.'],
+    ]),
+  )
+  assert.equal(
+    lyrics,
+    [
+      'Hey there, Delilah',
+      'What is it like in New York City?',
+      'I am a thousand miles away',
+      '',
+      'Oh, it is what you do to me',
+      'Oh, it is what you do to me',
+      '',
+      'Hey there, Delilah',
+      'I have got so much left to say',
+      'If every simple song I wrote to you',
+      '',
+      'Oh, it is what you do to me',
+      'Oh, it is what you do to me',
+      '',
+    ].join('\n'),
+  )
 })
 
 test('a song becomes lyrics: a line per phrase, stanzas at sound tags and held notes', () => {

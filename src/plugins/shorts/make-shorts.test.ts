@@ -88,6 +88,16 @@ test('a failed job reports its last log line', async () => {
   assert.ok(!fs.existsSync(path.join(dir, 'Failed shorts')))
 })
 
+test('clips under 10 seconds are skipped, unless every clip is that short', async () => {
+  const clip = (n: number, start: number, end: number) => ({video_title_for_youtube_short: `Clip ${n}`, video_url: `/videos/j1/clip_${n}.mp4`, start, end})
+  reset([{status: 'completed', result: {clips: [clip(1, 0, 59), clip(2, 70, 74.6), clip(3, 80, 140)]}}])
+  const kept = await run(video('Mixed'))
+  assert.deepEqual(kept.map(file => path.basename(file)), ['01 Clip 1.mp4', '02 Clip 3.mp4'])
+
+  reset([{status: 'completed', result: {clips: [clip(1, 0, 4), clip(2, 10, 15)]}}])
+  assert.equal((await run(video('AllShort'))).length, 2)
+})
+
 test('a job with no clips says so', async () => {
   reset([{status: 'completed', result: {clips: []}}])
   await assert.rejects(run(video('Empty')), /found no moments to clip/)

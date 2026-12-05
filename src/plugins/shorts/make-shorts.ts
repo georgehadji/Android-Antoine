@@ -6,6 +6,8 @@ import {clipPath, shortsFolder} from './names.js'
 import {discardUpload, download, health, jobStatus, startJob, upload, type Clip} from './openshorts.js'
 
 const POLL_MS = 2000
+/** Clips shorter than this are skipped. */
+const MIN_CLIP_SECONDS = 10
 const CANCELLED = 'Making shorts cancelled.'
 
 /**
@@ -49,7 +51,10 @@ async function waitForClips(baseUrl: string, jobId: string, onStatus: Status, si
     if (job.state === 'failed') throw new Error(`OpenShorts couldn’t make shorts${job.log ? `: ${job.log}` : '.'}`)
     if (job.state === 'done') {
       if (job.clips.length === 0) throw new Error('OpenShorts found no moments to clip in this video.')
-      return job.clips
+      // OpenShorts can cut a clip of a few seconds (4.6 s in a real run): too short to be a short.
+      // If every clip is that short, keep them rather than save nothing.
+      const long = job.clips.filter(clip => clip.seconds === undefined || clip.seconds >= MIN_CLIP_SECONDS)
+      return long.length ? long : job.clips
     }
     onStatus(job.log ?? 'waiting for OpenShorts…')
     await sleep(POLL_MS, undefined, {signal})

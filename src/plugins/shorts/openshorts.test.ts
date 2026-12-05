@@ -101,7 +101,7 @@ test('parseStatus: every state, relative clip URLs and missing parts', () => {
         status: 'completed',
         result: {
           clips: [
-            {video_title_for_youtube_short: 'Hook', video_url: '/videos/j1/clip_1.mp4'},
+            {video_title_for_youtube_short: 'Hook', video_url: '/videos/j1/clip_1.mp4', start: 64.92, end: 124.01},
             {video_url: 'https://cdn.example/clip_2.mp4'},
             {video_title_for_youtube_short: 'no url'},
           ],
@@ -111,7 +111,7 @@ test('parseStatus: every state, relative clip URLs and missing parts', () => {
     ),
     {
       state: 'done',
-      clips: [{title: 'Hook', url: `${base}/videos/j1/clip_1.mp4`}, {url: 'https://cdn.example/clip_2.mp4'}],
+      clips: [{title: 'Hook', url: `${base}/videos/j1/clip_1.mp4`, seconds: 124.01 - 64.92}, {url: 'https://cdn.example/clip_2.mp4'}],
     },
   )
   assert.deepEqual(parseStatus(null, base), {state: 'waiting'})

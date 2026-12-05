@@ -19,7 +19,8 @@ const HEALTH_TIMEOUT_MS = 3000
 const POLL_TIMEOUT_MS = 30_000
 const JSON_HEADERS = {'Content-Type': 'application/json'}
 
-export type Clip = {title?: string; url: string}
+/** `seconds` is the clip's length from OpenShorts' start and end, when it gives both. */
+export type Clip = {title?: string; url: string; seconds?: number}
 export type Job = {state: 'waiting'; log?: string} | {state: 'done'; clips: Clip[]} | {state: 'failed'; log?: string}
 
 const at = (base: string, route: string) => `${base.replace(/\/+$/, '')}${route}`
@@ -110,7 +111,7 @@ export function parseStatus(json: unknown, base: string): Job {
   const log = last ? {log: last} : {}
   if (body.status === 'failed') return {state: 'failed', ...log}
   if (body.status !== 'completed') return {state: 'waiting', ...log}
-  type RawClip = {video_title_for_youtube_short?: unknown; video_url?: unknown}
+  type RawClip = {video_title_for_youtube_short?: unknown; video_url?: unknown; start?: unknown; end?: unknown}
   const clips = Array.isArray(body.result?.clips) ? (body.result.clips as RawClip[]) : []
   return {
     state: 'done',
@@ -119,7 +120,12 @@ export function parseStatus(json: unknown, base: string): Job {
       .map(clip => {
         // OpenShorts writes a title per platform; the YouTube Shorts one fits a file name best
         const title = clip.video_title_for_youtube_short
-        return {...(typeof title === 'string' && title.trim() ? {title} : {}), url: resolve(base, clip.video_url as string)}
+        const {start, end} = clip
+        return {
+          ...(typeof title === 'string' && title.trim() ? {title} : {}),
+          url: resolve(base, clip.video_url as string),
+          ...(typeof start === 'number' && typeof end === 'number' ? {seconds: end - start} : {}),
+        }
       }),
   }
 }

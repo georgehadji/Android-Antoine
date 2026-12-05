@@ -35,9 +35,14 @@ export async function transcribe(
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'antoine-whisper-'))
   try {
     const wav = path.join(work, 'audio.wav')
-    const ffmpegArgs = ['-nostdin', '-loglevel', 'error', '-i', opts.file, '-vn', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav]
-    await run(opts.ffmpeg ?? 'ffmpeg', ffmpegArgs, () => {}, signal).catch(error => {
+    // the map names the first audio stream, so a file without one fails with "matches no streams"
+    const ffmpegArgs = ['-nostdin', '-loglevel', 'error', '-i', opts.file, '-map', '0:a:0', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav]
+    let noAudio = false
+    await run(opts.ffmpeg ?? 'ffmpeg', ffmpegArgs, line => {
+      if (line.includes('matches no streams')) noAudio = true
+    }, signal).catch(error => {
       if (errorCode(error) === 'ENOENT') throw new Error('Transcribing needs ffmpeg. Install it and try again.')
+      if (noAudio) throw new Error('This file has no sound to transcribe.')
       throw error
     })
     const out = path.join(work, 'transcript')

@@ -15,6 +15,7 @@ fs.writeFileSync(
   fake,
   `const fs = require('fs'), args = process.argv.slice(2), of = args.indexOf('-of')\n` +
     `if (args.includes('null')) { console.error('[silencedetect @ 0] silence_end: 1.05 | silence_duration: 2'); process.exit(0) }\n` +
+    `if (of < 0 && process.env.FAKE_FFMPEG === 'silent') { console.error("Stream map '' matches no streams."); console.error('Error opening output files: Invalid argument'); process.exit(1) }\n` +
     `if (of < 0) { fs.writeFileSync(args.at(-1), 'wav'); process.exit(0) }\n` +
     `if (process.env.FAKE_WHISPER === 'fail') { console.error('whisper_init: failed to load model'); process.exit(3) }\n` +
     `console.error('whisper_print_progress_callback: progress =  50%')\n` +
@@ -75,6 +76,19 @@ test('a whisper failure reports its last stderr line and leaves no temp folder',
     await assert.rejects(transcribe({whisper, file: path.join(dir, 'clip.mp3')}, () => {}), /failed to load model/)
   } finally {
     delete process.env.FAKE_WHISPER
+  }
+  assert.deepEqual(workDirs(), before)
+})
+
+test('a file with no sound says so, not ffmpeg’s option error', async () => {
+  const before = workDirs()
+  process.env.FAKE_FFMPEG = 'silent'
+  try {
+    await assert.rejects(transcribe({whisper, file: path.join(dir, 'silent.mp4')}, () => {}), {
+      message: 'This file has no sound to transcribe.',
+    })
+  } finally {
+    delete process.env.FAKE_FFMPEG
   }
   assert.deepEqual(workDirs(), before)
 })

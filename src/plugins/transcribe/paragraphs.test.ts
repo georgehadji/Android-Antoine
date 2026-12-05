@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {parseSilenceEnd, parseSrt, toParagraphs} from './paragraphs.js'
+import {isSong, parseDuration, parseSilence, parseSrt, toLyrics, toParagraphs} from './paragraphs.js'
 
 /** An .srt from [start s, end s, text] cues, the way whisper.cpp writes it. */
 const srt = (cues: [number, number, string][], eol = '\n') => {
@@ -32,8 +32,11 @@ test('a pause folded into the cue before it still breaks the paragraph, from whe
     toParagraphs(srt(cues), [8_520]),
     'Today we talk about elephants. They eat for most of the day.\n\nNow, their trunks.\n',
   )
-  assert.equal(parseSilenceEnd('[Parsed_silencedetect_0 @ 0x1] silence_end: 16.460181 | silence_duration: 3.898639'), 16_460)
-  assert.equal(parseSilenceEnd('[Parsed_silencedetect_0 @ 0x1] silence_start: 12.56'), undefined)
+  assert.deepEqual(parseSilence('[Parsed_silencedetect_0 @ 0x1] silence_end: 16.460181 | silence_duration: 3.898639'), {
+    end: 16_460,
+    duration: 3_899,
+  })
+  assert.equal(parseSilence('[Parsed_silencedetect_0 @ 0x1] silence_start: 12.56'), undefined)
 })
 
 test('a long stretch without pauses breaks at a sentence end, never mid-sentence', () => {
@@ -56,4 +59,47 @@ test('Chinese and Japanese cues join without a space', () => {
 
 test('an empty transcript gives an empty file', () => {
   assert.equal(toParagraphs(''), '')
+})
+
+test('a song is audio that rarely goes quiet', () => {
+  assert.equal(parseDuration('  Duration: 00:04:03.12, start: 0.000000, bitrate: 256 kb/s'), 243_120)
+  assert.equal(parseDuration('Stream #0:0: Audio: pcm_s16le'), undefined)
+  // songs gave 0.2-4 silences a minute, speech 11-18
+  assert.equal(isSong(2, 243_000), true)
+  assert.equal(isSong(18, 269_000), true)
+  assert.equal(isSong(101, 555_000), false)
+  // under a minute is too short to tell
+  assert.equal(isSong(0, 45_000), false)
+})
+
+test('a song becomes lyrics: a line per phrase, stanzas at sound tags and held notes', () => {
+  const lyrics = toLyrics(
+    srt([
+      [0, 10, '[MUSIC]'],
+      [10, 14, "Hey there, Delilah, what's it like in New York City?"],
+      [14, 21, "I'm a thousand miles away, but girl, tonight you look so pretty as you do."],
+      [21, 25, 'Times Square can shine as bright as you.'],
+      [25, 28, "I swear it's true."],
+      [28, 33, "Oh, it's what you do to me, oh, it's what you do to me."],
+      [33, 35, '♪ la la ♪'],
+      [35, 40, 'you'],
+    ]),
+  )
+  assert.equal(
+    lyrics,
+    [
+      'Hey there, Delilah',
+      "What's it like in New York City?",
+      "I'm a thousand miles away",
+      'But girl, tonight you look so pretty as you do',
+      'Times Square can shine as bright as you',
+      "I swear it's true",
+      '',
+      "Oh, it's what you do to me",
+      "Oh, it's what you do to me",
+      'La la',
+      '',
+    ].join('\n'),
+  )
+  assert.equal(toLyrics(srt([[0, 5, '[MUSIC]']])), '')
 })

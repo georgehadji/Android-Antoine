@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {errorCode, runTool as run} from '../../lib/run-tool.js'
 import type {Whisper} from './install.js'
-import {PAUSE_MS, parseSilenceEnd, toParagraphs} from './paragraphs.js'
+import {isSong, PAUSE_MS, parseDuration, parseSilence, SILENCE_MS, toLyrics, toParagraphs} from './paragraphs.js'
 
 export type Transcript = {txt: string; srt: string}
 
@@ -52,18 +52,23 @@ export async function transcribe(
       },
       signal,
     )
-    // where the long pauses end, for paragraph breaks; a second read of the WAV takes seconds
-    const pauseEnds: number[] = []
-    const silenceArgs = ['-nostdin', '-i', wav, '-af', `silencedetect=noise=-35dB:d=${PAUSE_MS / 1000}`, '-f', 'null', '-']
+    // the silences: their count tells a song from speech, the long ones are paragraph breaks;
+    // a second read of the WAV takes seconds
+    const silences: {end: number; duration: number}[] = []
+    let length = 0
+    const silenceArgs = ['-nostdin', '-i', wav, '-af', `silencedetect=noise=-35dB:d=${SILENCE_MS / 1000}`, '-f', 'null', '-']
     await run(opts.ffmpeg ?? 'ffmpeg', silenceArgs, line => {
-      const end = parseSilenceEnd(line)
-      if (end !== undefined) pauseEnds.push(end)
+      const silence = parseSilence(line)
+      if (silence) silences.push(silence)
+      length ||= parseDuration(line) ?? 0
     }, signal)
+    const pauseEnds = silences.filter(silence => silence.duration >= PAUSE_MS).map(silence => silence.end)
     const target = transcriptPaths(opts.file)
     // copy, not rename: the temp folder can be on another drive
     await fs.copyFile(`${out}.srt`, target.srt)
-    // whisper's own .txt is one line per segment; this reads as text, in paragraphs
-    await fs.writeFile(target.txt, toParagraphs(await fs.readFile(`${out}.srt`, 'utf8'), pauseEnds))
+    // whisper's own .txt is one line per segment; this reads as text, in paragraphs, or as lyrics for a song
+    const srt = await fs.readFile(`${out}.srt`, 'utf8')
+    await fs.writeFile(target.txt, isSong(silences.length, length) ? toLyrics(srt, pauseEnds) : toParagraphs(srt, pauseEnds))
     return target
   } catch (error) {
     if (signal?.aborted) throw new Error('Transcription cancelled.')

@@ -67,6 +67,10 @@ $ antoine --best --shorts <url>                  # + short vertical clips, in "<
 $ antoine --best --shorts --transcribe <url>     # + transcripts of the video and of each clip
 ```
 
+The `.txt` transcript reads as text in paragraphs. A song (audio over a minute
+that almost never goes quiet) gets lyrics instead: a line per sung phrase and a
+blank line between verses. The `.srt` keeps the timings either way.
+
 Make shorts needs [OpenShorts](https://github.com/mutonby/openshorts)
 running on your machine (Docker; it picks the moments with Gemini or a local
 LLM). Antoine uploads the video to it, shows its progress, and saves the clips

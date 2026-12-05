@@ -101,6 +101,8 @@ main.screen {
 
 .grow {
   flex: 1;
+  /* when the content fills a small window, the bottom button still keeps its distance */
+  min-height: 20px;
 }
 
 .sr-only {

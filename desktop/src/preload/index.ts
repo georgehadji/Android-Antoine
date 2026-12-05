@@ -30,8 +30,8 @@ const api = {
     withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<void>(INVOKE.ensure, id)),
   probe: (id: string, url: string) => call<ProbeReply>(INVOKE.probe, id, url),
   /** `clip`: save only that part of the video. */
-  download: (id: string, probeId: string, choiceIndex: number, clip: Clip | undefined, onEvent: (event: RunEvent) => void) =>
-    withEvents(id, onEvent, () => call<string>(INVOKE.download, id, probeId, choiceIndex, clip)),
+  download: (id: string, probeId: string, choiceIndex: number, clip: Clip | undefined, items: number[] | undefined, onEvent: (event: RunEvent) => void) =>
+    withEvents(id, onEvent, () => call<string>(INVOKE.download, id, probeId, choiceIndex, clip, items)),
   /** The plugin actions for a file this app saved (Transcribe…). */
   actions: (file: string) => call<ActionInfo[]>(INVOKE.actions, file),
   /** Run one on that file; resolves with the files it wrote, the one to show first. Status lines read like "transcribing… 42%". */
@@ -45,6 +45,7 @@ const api = {
   setTheme: (theme: Theme) => call<SettingsReply>(INVOKE.setTheme, theme),
   /** null turns the sign-in off. */
   setCookiesFrom: (browser: Browser | null) => call<SettingsReply>(INVOKE.setCookiesFrom, browser),
+  setBetterTranscription: (on: boolean) => call<SettingsReply>(INVOKE.setBetterTranscription, on),
   pickFolder: () => call<SettingsReply>(INVOKE.pickFolder),
   clipboardLink: () => call<string | undefined>(INVOKE.clipboardLink),
   copy: (text: string) => send(SEND.copy, text),

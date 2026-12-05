@@ -18,8 +18,12 @@ export type Phase =
       progress?: DownloadProgress
       processing: boolean
       refreshing?: boolean
+      /** A playlist: how many videos are saved so far, out of how many. */
+      saved?: number
+      total?: number
     }
-  | {name: 'done'; filepath: string}
+  /** `files`: every video a playlist run saved; `warning`: why some of them failed. */
+  | {name: 'done'; filepath: string; files?: string[]; warning?: string}
   | {name: 'error'; message: string}
 
 /**
@@ -39,9 +43,6 @@ export type Engine = {
   addToHistory: typeof addToHistory
 }
 
-const PLAYLIST_MESSAGE =
-  'That link is a whole playlist — run “antoine --best --playlist <url>” (or --mp3) to get every video.'
-
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
@@ -54,14 +55,11 @@ export function useDownloadFlow({
   initialUrl,
   outDir,
   onOutcome,
-  playlistMessage = PLAYLIST_MESSAGE,
 }: {
   engine: Engine
   initialUrl?: string
   outDir: string
   onOutcome: (outcome: Outcome) => void
-  /** Shown for a playlist link; the terminal's default points at --playlist, which a window has no use for. */
-  playlistMessage?: string
 }) {
   const [url, setUrl] = useState(initialUrl ?? '')
   const [urlInput, setUrlInput] = useState('')
@@ -93,11 +91,6 @@ export function useDownloadFlow({
         void engine.discardInfoJson(infoJsonPath)
         return
       }
-      if (videoInfo._type === 'playlist') {
-        void engine.discardInfoJson(infoJsonPath)
-        setPhase({name: 'error', message: playlistMessage})
-        return
-      }
       infoJsonRef.current = infoJsonPath
       setInfo(videoInfo)
       setChoices(engine.buildChoices(videoInfo))
@@ -106,7 +99,7 @@ export function useDownloadFlow({
       if (controller.signal.aborted) return
       setPhase({name: 'error', message: errorMessage(error)})
     }
-  }, [engine, playlistMessage])
+  }, [engine])
 
   useEffect(() => {
     if (initialUrl) void startProbe(initialUrl)
@@ -147,15 +140,23 @@ export function useDownloadFlow({
     void startProbe(trimmed)
   }
 
-  /** `clip`: save only that part of the video. */
-  const pick = (index: number, clip?: Clip) => {
+  /** `clip`: save only that part of the video. `items`: of a playlist, only these videos (numbered from 1). */
+  const pick = (index: number, clip?: Clip, items?: number[]) => {
     const choice = choices[index]
     if (!choice) return
+    const playlist = info?._type === 'playlist'
     const controller = new AbortController()
     abortRef.current = controller
-    setPhase({name: 'downloading', choice, processing: false})
+    const files: string[] = []
+    let warning: string | undefined
+    setPhase({name: 'downloading', choice, processing: false, ...(playlist ? {saved: 0, total: items?.length ?? info.entries?.length} : {})})
     void (async () => {
       const handlers = {
+        onFile: (file: string) => {
+          files.push(file)
+          setPhase(prev => (prev.name === 'downloading' ? {...prev, saved: files.length} : prev))
+        },
+        onWarning: (message: string) => (warning = message),
         onProgress: (progress: DownloadProgress) =>
           setPhase(prev => (prev.name === 'downloading' ? {...prev, progress, processing: false} : prev)),
         onProcessing: () =>
@@ -165,7 +166,15 @@ export function useDownloadFlow({
         const ffmpegLocation = await engine.findFfmpeg()
         // reuse the probe's metadata — starts immediately instead of re-extracting
         const filepath = await engine.downloadWithRefresh(
-          {ytdlp: ytdlpRef.current, ffmpegLocation, url, choice, outDir, infoJsonPath: infoJsonRef.current, ...(clip ? {clip} : {})},
+          {
+            ytdlp: ytdlpRef.current,
+            ffmpegLocation,
+            url,
+            choice,
+            outDir,
+            infoJsonPath: infoJsonRef.current,
+            ...(playlist ? {playlist, ...(items ? {items} : {})} : clip ? {clip} : {}),
+          },
           {
             ...handlers,
             // media urls in the cached info can expire — the retry re-extracts
@@ -176,7 +185,7 @@ export function useDownloadFlow({
         )
         onOutcome({filepath})
         setHistory(engine.addToHistory(url))
-        setPhase({name: 'done', filepath})
+        setPhase(playlist ? {name: 'done', filepath, files: files.length ? files : [filepath], ...(warning ? {warning} : {})} : {name: 'done', filepath})
       } catch (error) {
         if (controller.signal.aborted) return
         setPhase({name: 'error', message: errorMessage(error)})

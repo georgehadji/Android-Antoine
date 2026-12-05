@@ -53,7 +53,8 @@ $ antoine --mp3 --playlist <playlist-url>                # every video, one path
 
 With `--playlist`, videos that fail (private, removed) are skipped; the rest
 are saved and Antoine exits `1` with the reason on stderr. In the interactive
-app a playlist link shows a message pointing you to `--playlist`.
+app a playlist link goes to the format picker too and saves every video; the
+desktop app also lets you tick which videos to save.
 
 To keep only part of a video, give `--clip` a start and an end
 (`seconds`, `m:ss` or `h:mm:ss`). Leave one side empty for the beginning or the
@@ -144,7 +145,7 @@ To try it as a global command without publishing: `npm link`, then run
 - [x] `--best` / `--mp3` flags to skip the picker (scriptable mode)
 - [x] `-o <dir>` to choose the output folder
 - [x] Playlist support in scriptable mode (`--playlist`)
-- [ ] Playlist picker in the interactive app
+- [x] Playlist picker in the interactive app
 - [x] Clipboard detection: launch bare and auto-suggest the url you copied
 - [x] Self-update for the bundled yt-dlp binary (`yt-dlp -U`)
 - [ ] Publish to npm as `antoine-dl` (the name `antoine` is taken)

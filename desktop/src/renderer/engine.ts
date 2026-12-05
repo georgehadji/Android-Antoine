@@ -42,10 +42,12 @@ export const ipcEngine: Engine = {
     const probeId = opts.infoJsonPath ?? ''
     const index = choicesByProbe.get(probeId)?.indexOf(opts.choice) ?? -1
     return cancellable(signal, id =>
-      window.antoine.download(id, probeId, index, opts.clip, event => {
+      window.antoine.download(id, probeId, index, opts.clip, opts.items, event => {
         if (event.type === 'progress') handlers.onProgress(event.progress)
         else if (event.type === 'processing') handlers.onProcessing()
         else if (event.type === 'refresh') handlers.onRefresh?.()
+        else if (event.type === 'file') handlers.onFile?.(event.filepath)
+        else if (event.type === 'warning') handlers.onWarning?.(event.message)
       }),
     )
   },

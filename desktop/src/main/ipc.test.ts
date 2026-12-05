@@ -24,7 +24,7 @@ const fakeAction = (run: FileAction['run']): FileAction => ({
   run,
 })
 
-function setup(over: Partial<Engine> = {}, cookiesFrom?: string, run?: FileAction['run']) {
+function setup(over: Partial<Engine> = {}, cookiesFrom?: string, run?: FileAction['run'], better = false) {
   const log = {downloads: [] as DownloadOptions[], discarded: [] as string[], probed: [] as string[], ran: [] as unknown[]}
   const action = fakeAction(
     run ??
@@ -52,7 +52,7 @@ function setup(over: Partial<Engine> = {}, cookiesFrom?: string, run?: FileActio
     addToHistory: url => [url],
     ...over,
   }
-  return {log, handlers: createHandlers({...engine, actions: [action], outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom})}
+  return {log, handlers: createHandlers({...engine, actions: [action], outDir: () => 'C:/Downloads', cookiesFrom: () => cookiesFrom, better: () => better})}
 }
 
 const noSend = () => {}
@@ -234,7 +234,7 @@ test('a plugin action runs only on a saved file it applies to, with main’s own
   const events: RunEvent[] = []
   const written = await handlers.runAction('t2', 'transcribe', 'C:/Downloads/a.mp4', event => events.push(event))
 
-  assert.deepEqual(log.ran, [{file: 'C:/Downloads/a.mp4', tools: {ffmpeg: 'C:/ffmpeg.exe'}}])
+  assert.deepEqual(log.ran, [{file: 'C:/Downloads/a.mp4', tools: {ffmpeg: 'C:/ffmpeg.exe', better: false}}])
   // each line once
   assert.deepEqual(
     events.map(event => event.type === 'status' && event.message),
@@ -275,4 +275,40 @@ test('only video and audio files are opened; anything else is shown in Explorer'
   for (const file of ['C:/Downloads/x.exe', 'C:/Downloads/x.mp4.bat', 'C:/Downloads/x.lnk', 'C:/Downloads/mp4']) {
     assert.equal(isMediaFile(file), false, file)
   }
+})
+
+test('a playlist takes only videos it holds, each once, and no clip; a single video takes no list', async () => {
+  const sent: unknown[] = []
+  const {handlers, log} = setup({
+    probe: async () => ({info: {title: 'list', _type: 'playlist', entries: [{}, {}, {}]}, infoJsonPath: 'C:/tmp/list.json'}),
+    downloadWithRefresh: async (opts, handlers) => {
+      log.downloads.push(opts)
+      handlers.onFile?.('C:/Downloads/one.mp4')
+      return 'C:/Downloads/one.mp4'
+    },
+  })
+  const {probeId} = await probed(handlers)
+  await handlers.download('d1', probeId, 0, event => sent.push(event), undefined, [1, 3])
+  assert.equal(log.downloads.at(-1)?.playlist, true)
+  assert.deepEqual(log.downloads.at(-1)?.items, [1, 3])
+  assert.deepEqual(sent.filter(event => (event as {type: string}).type === 'file'), [{type: 'file', filepath: 'C:/Downloads/one.mp4'}])
+  // a video it saved can be shown in its folder
+  assert.equal(handlers.wasSaved('C:/Downloads/one.mp4'), true)
+  for (const bad of [[], [0], [4], [1, 1], [1.5], ['1'], 'all']) {
+    await assert.rejects(handlers.download('d1', probeId, 0, noSend, undefined, bad), /Bad request/)
+  }
+  await assert.rejects(handlers.download('d1', probeId, 0, noSend, {start: 0, end: 5}), /Bad request/)
+
+  const single = setup()
+  const video = await probed(single.handlers)
+  await assert.rejects(single.handlers.download('d1', video.probeId, 0, noSend, undefined, [1]), /Bad request/)
+})
+
+test('with Better transcription on, an action is told to use its better model', async () => {
+  const {log, handlers} = setup({}, undefined, undefined, true)
+  await handlers.ensure('e1', noSend)
+  const {probeId} = await handlers.probe('p1', 'https://example.test/v')
+  const file = await handlers.download('d1', probeId, 0, noSend)
+  await handlers.runAction('t1', 'transcribe', file, noSend)
+  assert.deepEqual(log.ran, [{file, tools: {ffmpeg: 'C:/ffmpeg.exe', better: true}}])
 })

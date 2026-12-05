@@ -636,6 +636,33 @@ button {
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
 }
+.playlist-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.playlist-label .link {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.choices.playlist {
+  max-height: 232px; /* five rows, then it scrolls */
+  overflow-y: auto;
+}
+.choices.playlist .lbl {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.choice input[type='checkbox'] {
+  border-radius: 5px;
+}
+.choice input[type='checkbox']:checked {
+  border: 0;
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
 .actions {
   width: 100%;
   display: flex;

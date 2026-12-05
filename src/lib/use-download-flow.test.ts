@@ -11,7 +11,7 @@ import {useDownloadFlow, type Engine} from './use-download-flow.js'
 const URL_IN = 'https://youtu.be/abc'
 const SAVED = '/out/a.mp4'
 
-function setup(over: Partial<Engine> = {}, props: {playlistMessage?: string} = {}) {
+function setup(over: Partial<Engine> = {}) {
   const log = {discarded: [] as string[], history: [] as string[], outcomes: [] as unknown[]}
   const engine: Engine = {
     ensureYtDlp: async () => 'yt-dlp',
@@ -31,7 +31,7 @@ function setup(over: Partial<Engine> = {}, props: {playlistMessage?: string} = {
   }
   const current: {flow?: ReturnType<typeof useDownloadFlow>} = {}
   function Harness() {
-    current.flow = useDownloadFlow({engine, outDir: '/out', onOutcome: outcome => log.outcomes.push(outcome), ...props})
+    current.flow = useDownloadFlow({engine, outDir: '/out', onOutcome: outcome => log.outcomes.push(outcome)})
     return React.createElement(Text, null, current.flow.phase.name)
   }
   const stdout = Object.assign(new PassThrough(), {isTTY: true, columns: 80, rows: 24})
@@ -71,15 +71,26 @@ test('a link goes input → picking → downloading → done, and is remembered'
   app.unmount()
 })
 
-test('a playlist link ends in the caller’s message and releases the probe’s info file', async () => {
-  const {flow, log, app} = setup(
-    {probe: async () => ({info: {title: 'list', _type: 'playlist'}, infoJsonPath: 'list.json'})},
-    {playlistMessage: 'playlists are not supported here'},
-  )
+test('a playlist link is picked like a video, and saves only the videos ticked', async () => {
+  const seen: {opts?: Parameters<Engine['downloadWithRefresh']>[0]} = {}
+  const {flow, app} = setup({
+    probe: async () => ({info: {title: 'list', _type: 'playlist', entries: [{title: 'one'}, {title: 'two'}, {title: 'three'}]}, infoJsonPath: 'list.json'}),
+    downloadWithRefresh: async (opts, handlers) => {
+      seen.opts = opts
+      handlers.onFile?.('/out/one.mp3')
+      handlers.onFile?.('/out/three.mp3')
+      handlers.onWarning?.('one video is private')
+      return '/out/three.mp3'
+    },
+  })
   flow().submitUrl(URL_IN)
-  await until(() => flow().phase.name === 'error')
-  assert.deepEqual(flow().phase, {name: 'error', message: 'playlists are not supported here'})
-  assert.deepEqual(log.discarded, ['list.json'])
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0, {start: 5}, [1, 3])
+  await until(() => flow().phase.name === 'done')
+  assert.equal(seen.opts?.playlist, true)
+  assert.deepEqual(seen.opts?.items, [1, 3])
+  assert.equal(seen.opts?.clip, undefined) // a playlist has no single video to cut
+  assert.deepEqual(flow().phase, {name: 'done', filepath: '/out/three.mp3', files: ['/out/one.mp3', '/out/three.mp3'], warning: 'one video is private'})
   app.unmount()
 })
 

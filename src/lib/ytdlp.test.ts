@@ -182,3 +182,11 @@ test('a clip fetches only its part, cut at the times asked, under a name that sa
   assert.ok(downloadArgs({...opts, clip: {start: 80}}).includes('*80-inf'))
   assert.equal(downloadArgs(opts).includes('--download-sections'), false)
 })
+
+test('a playlist run can take only some of its videos', () => {
+  const opts = {ytdlp: 'yt-dlp', url: 'https://youtu.be/list', choice: BEST_CHOICE, outDir: '/out', playlist: true}
+  const args = downloadArgs({...opts, items: [1, 3]})
+  assert.deepEqual(args.slice(args.indexOf('--playlist-items'), args.indexOf('--playlist-items') + 2), ['--playlist-items', '1,3'])
+  assert.equal(downloadArgs(opts).includes('--playlist-items'), false)
+  assert.equal(downloadArgs({...opts, playlist: false, items: [1]}).includes('--playlist-items'), false)
+})

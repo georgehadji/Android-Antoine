@@ -30,7 +30,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json')
 let settings = loadSettings(SETTINGS_FILE)
 const outDir = () => settings.outDir ?? app.getPath('downloads')
-const handlers = createHandlers({...nodeEngine, actions: ACTIONS, outDir, cookiesFrom: () => settings.cookiesFrom})
+const handlers = createHandlers({...nodeEngine, actions: ACTIONS, outDir, cookiesFrom: () => settings.cookiesFrom, better: () => settings.betterTranscription === true})
 const fileIcons = new Map<string, NativeImage>() // a drag must start at once, so each saved file's icon is ready beforehand
 let win: BrowserWindow | undefined
 let tray: Tray | undefined // held, or it can be collected and vanish from the tray
@@ -90,7 +90,7 @@ function listen(channel: SendChannel, work: (...args: unknown[]) => void) {
 
 function settingsReply(): SettingsReply {
   const folder = outDir()
-  return {theme: settings.theme, folder, folderName: path.basename(folder) || folder, cookiesFrom: settings.cookiesFrom}
+  return {theme: settings.theme, folder, folderName: path.basename(folder) || folder, cookiesFrom: settings.cookiesFrom, betterTranscription: settings.betterTranscription === true}
 }
 
 function updateSettings(next: Settings): SettingsReply {
@@ -129,7 +129,7 @@ function registerIpc() {
   }))
   handle(INVOKE.ensure, (event, id) => handlers.ensure(id, emitter(event, id)))
   handle(INVOKE.probe, (_event, id, url) => handlers.probe(id, url))
-  handle(INVOKE.download, async (event, id, probeId, index, clip) => {
+  handle(INVOKE.download, async (event, id, probeId, index, clip, items) => {
     const send = emitter(event, id)
     try {
       const file = await handlers.download(
@@ -141,6 +141,7 @@ function registerIpc() {
           send(runEvent)
         },
         clip,
+        items,
       )
       const icon = await app.getFileIcon(file).catch(() => undefined)
       if (icon) fileIcons.set(file, icon)
@@ -183,6 +184,11 @@ function registerIpc() {
     if (browser !== null && !isBrowser(browser)) throw new Error('Bad request.')
     const {cookiesFrom: _off, ...rest} = settings
     return updateSettings(browser ? {...rest, cookiesFrom: browser} : rest)
+  })
+  handle(INVOKE.setBetterTranscription, (_event, on) => {
+    if (typeof on !== 'boolean') throw new Error('Bad request.')
+    const {betterTranscription: _off, ...rest} = settings
+    return updateSettings(on ? {...rest, betterTranscription: true} : rest)
   })
   handle(INVOKE.pickFolder, async () => {
     const {canceled, filePaths} = await dialog.showOpenDialog(win!, {defaultPath: outDir(), properties: ['openDirectory', 'createDirectory']})

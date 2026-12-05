@@ -24,7 +24,11 @@ export type VideoInfo = {
   /** Caption tracks by language: the uploader's own, and the site's speech recognition. */
   subtitles?: Record<string, unknown[]>
   automatic_captions?: Record<string, unknown[]>
+  /** A playlist's videos, as the probe lists them (--flat-playlist: title and length, no formats). */
+  entries?: PlaylistEntry[]
 }
+
+export type PlaylistEntry = {title?: string; duration?: number}
 
 type RawFormat = {
   format_id: string
@@ -339,6 +343,8 @@ export type DownloadOptions = {
   outDir: string
   /** Download every video of a playlist link instead of just the one. */
   playlist?: boolean
+  /** With `playlist`: only these videos, numbered from 1 in the playlist's order. */
+  items?: number[]
   /** Test seam: replaces the 90 s silence limit of the downloading phase. */
   silenceLimitMs?: number
   /** Sign in with this browser's cookies (yt-dlp's --cookies-from-browser). */
@@ -372,6 +378,7 @@ export function downloadArgs(opts: DownloadOptions): string[] {
   ]
   // only the part is fetched; cuts land on keyframes made at the times asked, not the nearest ones
   if (clip) args.push('--download-sections', `*${clip.start}-${clip.end ?? 'inf'}`, '--force-keyframes-at-cuts')
+  if (opts.playlist && opts.items) args.push('--playlist-items', opts.items.join(','))
   if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
   args.push(...cookieArgs(opts.cookiesFromBrowser))
   return args

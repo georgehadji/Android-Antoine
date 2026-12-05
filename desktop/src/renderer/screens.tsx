@@ -177,18 +177,33 @@ export function PickingScreen(props: {
   info?: VideoInfo
   platform?: Platform
   choices: DownloadChoice[]
-  onPick: (index: number, clip?: Clip) => void
+  onPick: (index: number, clip?: Clip, items?: number[]) => void
   onBack: () => void
 }) {
   const {choices, onPick} = props
   const [selected, setSelected] = useState(0)
+  // a playlist: its videos, numbered from 1 as yt-dlp counts them; all ticked to start
+  const entries = props.info?._type === 'playlist' ? (props.info.entries ?? []) : undefined
+  const [ticked, setTicked] = useState(() => new Set(entries?.map((_, index) => index + 1)))
+  const allTicked = entries !== undefined && ticked.size === entries.length
+  const toggle = (item: number) =>
+    setTicked(now => {
+      const next = new Set(now)
+      if (!next.delete(item)) next.add(item)
+      return next
+    })
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [clipError, setClipError] = useState<string>()
   // only a video or its sound has a part to cut; captions don't
-  const clippable = (index: number) => choices[index]?.kind === 'video' || choices[index]?.kind === 'audio'
+  const clippable = (index: number) => !entries && (choices[index]?.kind === 'video' || choices[index]?.kind === 'audio')
   const duration = props.info?.duration
   const pickAt = (index: number) => {
+    if (entries) {
+      if (ticked.size === 0) return setClipError('Tick at least one video.')
+      // all of them needs no list: yt-dlp takes the whole playlist
+      return onPick(index, undefined, allTicked ? undefined : [...ticked].sort((a, b) => a - b))
+    }
     const clip = clippable(index) ? parseClip(from, to, duration) : undefined
     if (clip && 'error' in clip) return setClipError(clip.error)
     onPick(index, clip)
@@ -207,9 +222,37 @@ export function PickingScreen(props: {
         pickAt(selected)
       }}
     >
-      <VideoHeader info={props.info} detail={[props.info?.uploader ?? '', props.platform?.label ?? '']} />
+      <VideoHeader
+        info={props.info}
+        detail={[entries ? `Playlist · ${entries.length} videos` : (props.info?.uploader ?? ''), props.platform?.label ?? '']}
+      />
       {/* one radio group for every format (the radios share a name, so arrow keys cross from Video to Audio) */}
       <div className="picker-list" role="radiogroup" aria-label="Format">
+        {entries && (
+          <div role="group" aria-label={`Videos, ${ticked.size} of ${entries.length} ticked`}>
+            <div className="group-label playlist-label">
+              <span aria-hidden="true">
+                Videos · {ticked.size} of {entries.length}
+              </span>
+              <button
+                type="button"
+                className="link"
+                onClick={() => (setTicked(new Set(allTicked ? [] : entries.map((_, index) => index + 1))), setClipError(undefined))}
+              >
+                {allTicked ? 'Select none' : 'Select all'}
+              </button>
+            </div>
+            <div className="card choices playlist">
+              {entries.map((entry, index) => (
+                <label key={index} className="choice">
+                  <input type="checkbox" checked={ticked.has(index + 1)} onChange={() => (toggle(index + 1), setClipError(undefined))} />
+                  <span className="lbl">{entry.title ?? `Video ${index + 1}`}</span>
+                  <span className="fmt">{entry.duration ? formatDuration(entry.duration) : ''}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         {groups.map(
           ([label, items]) =>
             items.length > 0 && (
@@ -295,7 +338,7 @@ export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; ph
 
   return (
     <>
-      <VideoHeader small info={info} detail={[shortChoice(phase.choice.label)]} />
+      <VideoHeader small info={info} detail={[shortChoice(phase.choice.label), phase.total ? `${phase.saved ?? 0} of ${phase.total} saved` : '']} />
       <div className="card progress-card">
         <div className="top">
           <span className={percent === undefined ? 'state' : 'pct nums'}>{percent === undefined ? (named ?? 'Downloading…') : `${percent} %`}</span>
@@ -358,9 +401,9 @@ function FileCard({filepath, className = ''}: {filepath: string; className?: str
 }
 
 /** Many outputs in a folder of their own (a video's shorts): one card, no drag, no Open, no further actions. */
-function FolderCard({folder, files}: {folder: string; files: readonly string[]}) {
+function FolderCard({folder, files, noun = 'clips'}: {folder: string; files: readonly string[]; noun?: string}) {
   const name = fileName(folder)
-  const count = `${files.length} clips`
+  const count = `${files.length} ${noun}`
   return (
     <div className="card file-card follow" title={folder} role="group" aria-label={`${count} in “${name}”`}>
       <div className="icon-tile" aria-hidden="true">
@@ -487,16 +530,28 @@ function FileActions({filepath, ran}: {filepath: string; ran: readonly string[]}
   )
 }
 
-export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
+export function DoneScreen(props: {filepath: string; files?: string[]; warning?: string; onAnother: () => void}) {
+  const {filepath, files, warning, onAnother} = props
   return (
     <>
       <div className="mark ok" aria-hidden="true">
         <Icon name="check" size={32} />
       </div>
       <h1 className="title1">Saved</h1>
-      <FileCard filepath={filepath} />
-      <p className="caption-text hint">Drag the file anywhere to share it.</p>
-      <FileActions filepath={filepath} ran={[]} />
+      {files && files.length > 1 ? (
+        <FolderCard folder={folderOf(filepath)} files={files} noun="videos" />
+      ) : (
+        <>
+          <FileCard filepath={filepath} />
+          <p className="caption-text hint">Drag the file anywhere to share it.</p>
+          <FileActions filepath={filepath} ran={[]} />
+        </>
+      )}
+      {warning && (
+        <p className="caption-text hint" role="alert">
+          Some videos weren’t saved: {warning}
+        </p>
+      )}
       <div className="grow" />
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another
@@ -550,6 +605,7 @@ export function SettingsSheet(props: {
   onPickFolder: () => void
   onTheme: (theme: Theme) => void
   onCookiesFrom: (browser: Browser | null) => void
+  onBetterTranscription: (on: boolean) => void
   /** The version downloaded and waiting for a restart, if any. */
   updateVersion?: string
 }) {
@@ -640,6 +696,24 @@ export function SettingsSheet(props: {
               </option>
             ))}
           </select>
+        </div>
+        <div className="setting">
+          <div className="setting-text">
+            <p className="s-label" id="better-label">
+              Better transcription
+            </p>
+            <p className="path" id="better-help">
+              A larger speech model that hears songs and languages other than English much better. It’s a 514 MB download the
+              first time you transcribe, and transcribing takes about twice as long.
+            </p>
+          </div>
+          <div className="segmented" role="group" aria-labelledby="better-label" aria-describedby="better-help">
+            {[false, true].map(on => (
+              <button key={String(on)} aria-pressed={(settings?.betterTranscription ?? false) === on} onClick={() => props.onBetterTranscription(on)}>
+                {on ? 'On' : 'Off'}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="setting">
           <div className="setting-text">

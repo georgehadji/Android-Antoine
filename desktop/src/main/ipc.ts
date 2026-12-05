@@ -11,6 +11,10 @@ export type RunEvent =
   | {type: 'progress'; progress: DownloadProgress}
   | {type: 'processing'}
   | {type: 'refresh'}
+  /** A playlist run saved one more video. */
+  | {type: 'file'; filepath: string}
+  /** A playlist run finished with some videos failed. */
+  | {type: 'warning'; message: string}
 
 export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadChoice[]}
 
@@ -18,7 +22,7 @@ export type ProbeReply = {probeId: string; info: VideoInfo; choices: DownloadCho
 export type ActionInfo = Pick<FileAction, 'id' | 'label' | 'icon'>
 
 /** `actions`: the plugins' file actions. `cookiesFrom`: the browser to sign in with, from the settings; undefined means none. */
-type Deps = Engine & {actions: readonly FileAction[]; outDir: () => string; cookiesFrom: () => string | undefined}
+type Deps = Engine & {actions: readonly FileAction[]; outDir: () => string; cookiesFrom: () => string | undefined; better?: () => boolean}
 type Send = (event: RunEvent) => void
 
 const MAX_URL_LENGTH = 4096
@@ -54,7 +58,8 @@ function url(value: unknown): string {
 export function createHandlers(deps: Deps) {
   let ytdlp: string | undefined
   const runs = new Map<string, {controller: AbortController; done: Promise<unknown>}>()
-  const probes = new Map<string, {url: string; infoJsonPath: string; choices: DownloadChoice[]}>()
+  // `videos`: how many a playlist holds; undefined for a single video
+  const probes = new Map<string, {url: string; infoJsonPath: string; choices: DownloadChoice[]; videos?: number}>()
   const saved = new Set<string>()
 
   async function track<T>(id: unknown, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -102,17 +107,27 @@ export function createHandlers(deps: Deps) {
         }
         const probeId = randomUUID()
         const choices = deps.buildChoices(info)
-        probes.set(probeId, {url: target, infoJsonPath, choices})
+        probes.set(probeId, {url: target, infoJsonPath, choices, ...(info._type === 'playlist' ? {videos: info.entries?.length ?? 0} : {})})
         return {probeId, info, choices}
       })
     },
 
-    download: (id: unknown, probeId: unknown, choiceIndex: unknown, send: Send, clip?: unknown): Promise<string> => {
+    /** `items`: of a playlist, only these videos, numbered from 1. */
+    download: (id: unknown, probeId: unknown, choiceIndex: unknown, send: Send, clip?: unknown, items?: unknown): Promise<string> => {
       const probe = typeof probeId === 'string' ? probes.get(probeId) : undefined
       const choice = probe && typeof choiceIndex === 'number' && Number.isInteger(choiceIndex) ? probe.choices[choiceIndex] : undefined
       // a clip is a part of a video or its sound; other choices (captions) have no part to cut
       const clipOk = clip === undefined || (isClip(clip) && (choice?.kind === 'video' || choice?.kind === 'audio'))
-      if (!probe || !choice || !ytdlp || !clipOk) return Promise.reject(new Error('Bad request.'))
+      const playlist = probe?.videos !== undefined
+      // a playlist has no single video to cut; its items are distinct places in it
+      const itemsOk =
+        items === undefined ||
+        (playlist &&
+          Array.isArray(items) &&
+          items.length > 0 &&
+          new Set(items).size === items.length &&
+          items.every(item => Number.isInteger(item) && item >= 1 && item <= probe.videos!))
+      if (!probe || !choice || !ytdlp || !clipOk || !itemsOk || (playlist && clip !== undefined)) return Promise.reject(new Error('Bad request.'))
       const binary = ytdlp
       // yt-dlp prints progress unthrottled; each event costs an IPC message, a taskbar update
       // and a render, and the bar can show ~10 a second. A new part always goes through.
@@ -137,9 +152,15 @@ export function createHandlers(deps: Deps) {
             infoJsonPath: probe.infoJsonPath,
             ...(cookiesFromBrowser ? {cookiesFromBrowser} : {}),
             ...(clip ? {clip: clip as Clip} : {}),
+            ...(playlist ? {playlist, ...(items ? {items: items as number[]} : {})} : {}),
           },
           {
             onProgress: sendProgress,
+            onFile: file => {
+              saved.add(file)
+              send({type: 'file', filepath: file})
+            },
+            onWarning: message => send({type: 'warning', message}),
             onProcessing: () => send({type: 'processing'}),
             onRefresh: () => send({type: 'refresh'}),
           },
@@ -166,7 +187,7 @@ export function createHandlers(deps: Deps) {
         // each line once: a tool can report the same percent many times
         let last: string | undefined
         const status = (message: string) => message !== last && send({type: 'status', message: (last = message)})
-        const written = await action.run(file, {ffmpeg: await deps.findFfmpeg()}, status, signal)
+        const written = await action.run(file, {ffmpeg: await deps.findFfmpeg(), better: deps.better?.() ?? false}, status, signal)
         for (const output of written) saved.add(output)
         return written
       })

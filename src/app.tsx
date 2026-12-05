@@ -1,5 +1,6 @@
 import React, {useCallback, useRef, useState} from 'react'
 import os from 'node:os'
+import path from 'node:path'
 import {Box, Text, useApp, useInput, useStdout} from 'ink'
 import SelectInput from 'ink-select-input'
 import Spinner from 'ink-spinner'
@@ -223,6 +224,7 @@ function AppContent({
             <Gap />
             <Text color={theme.gray} dimColor={theme.dimSecondary}>
               ▸ {platform.label}
+              {info?.entries ? ` · playlist of ${info.entries.length}` : ''}
               {info?.duration ? ` · ${formatDuration(info.duration)}` : ''}
               {info?.uploader ? ` · ${info.uploader}` : ''}
             </Text>
@@ -246,7 +248,7 @@ function AppContent({
       {phase.name === 'downloading' && (
         <DownloadView
           title={info?.title}
-          choiceLabel={phase.choice.label}
+          choiceLabel={phase.total ? `${phase.choice.label} · ${phase.saved ?? 0} of ${phase.total} saved` : phase.choice.label}
           progress={phase.progress}
           processing={phase.processing}
           refreshing={phase.refreshing}
@@ -256,10 +258,13 @@ function AppContent({
       {phase.name === 'done' && (
         <Box flexDirection="column" alignItems="center">
           <Text>
-            <Text bold color={theme.primary}>✓ downloaded!</Text>
-            <Text color={theme.primary}>find your file in:</Text>
+            <Text bold color={theme.primary}>✓ downloaded{phase.files ? ` ${phase.files.length} ${phase.files.length === 1 ? 'file' : 'files'}` : ''}!</Text>
+            <Text color={theme.primary}>{phase.files ? 'find them in:' : 'find your file in:'}</Text>
           </Text>
-          <Text color={theme.gray} dimColor={theme.dimSecondary}>{shortenPath(phase.filepath, os.homedir(), 60)}</Text>
+          <Text color={theme.gray} dimColor={theme.dimSecondary}>
+            {shortenPath(phase.files ? path.dirname(phase.filepath) : phase.filepath, os.homedir(), 60)}
+          </Text>
+          {phase.warning && <Text color={theme.gray}>{phase.warning}</Text>}
           <Gap />
           <Box
             borderStyle="round"

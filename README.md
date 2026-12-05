@@ -55,6 +55,22 @@ With `--playlist`, videos that fail (private, removed) are skipped; the rest
 are saved and Antoine exits `1` with the reason on stderr. In the interactive
 app a playlist link shows a message pointing you to `--playlist`.
 
+### File actions
+
+Plugins can act on what you saved. Flags run in the order you give them, and
+each one also takes the files the earlier ones wrote:
+
+```sh
+$ antoine --mp3 --transcribe <url>               # + .txt and .srt transcripts (whisper.cpp)
+$ antoine --mp3 --transcribe --read-aloud <url>  # + the transcript read aloud, .voice.mp3
+```
+
+Read aloud needs the [Voicebox](https://voicebox.sh) app running; it speaks
+with the voice bound to the `antoine` client in Voicebox, else its default
+voice. Set `ANTOINE_VOICEBOX_URL` if it listens somewhere other than
+`http://127.0.0.1:17493`. In the desktop app, the same actions show up as
+buttons on the Saved screen, under each file they apply to.
+
 Something failing with too little detail? `ANTOINE_DEBUG=1 antoine …` appends
 yt-dlp's command line and full output to `~/.antoine/debug.log`.
 

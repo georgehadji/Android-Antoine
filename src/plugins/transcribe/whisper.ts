@@ -1,8 +1,7 @@
-import {spawn} from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {debug} from '../../lib/debug.js'
+import {errorCode, runTool as run} from '../../lib/run-tool.js'
 import type {Whisper} from './install.js'
 
 export type Transcript = {txt: string; srt: string}
@@ -20,34 +19,6 @@ export function transcriptPaths(file: string): Transcript {
   const base = file.replace(/\.[^.\\/]+$/, '')
   return {txt: `${base}.txt`, srt: `${base}.srt`}
 }
-
-/** Run a tool to completion; each output line goes to `onLine`. Rejects with the tail of stderr. */
-function run(command: string, args: string[], onLine: (line: string) => void, signal?: AbortSignal): Promise<void> {
-  debug(`spawn ${command} ${args.join(' ')}`)
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {signal, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']})
-    let tail = ''
-    let buffer = ''
-    const take = (chunk: Buffer, keep: boolean) => {
-      const text = chunk.toString('utf8')
-      if (keep) tail = (tail + text).slice(-2000)
-      buffer += text
-      const lines = buffer.split(/\r?\n/)
-      buffer = lines.pop() ?? ''
-      for (const line of lines) onLine(line)
-    }
-    child.stdout.on('data', (chunk: Buffer) => take(chunk, false))
-    child.stderr.on('data', (chunk: Buffer) => take(chunk, true))
-    child.on('error', reject)
-    child.on('close', code => {
-      debug(`${path.basename(command)} exit ${code}\n${tail}`)
-      if (code === 0) resolve()
-      else reject(new Error(tail.trim().split('\n').at(-1) || `${path.basename(command)} exited with code ${code}`))
-    })
-  })
-}
-
-const errorCode = (error: unknown) => (error as {code?: unknown}).code
 
 /**
  * Transcribe a saved video or audio file into `<name>.txt` and `<name>.srt` beside it.

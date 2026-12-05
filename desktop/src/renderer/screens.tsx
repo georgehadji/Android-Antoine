@@ -317,8 +317,11 @@ type ActionRun =
   | {state: 'done'; files: string[]}
   | {state: 'error'; message: string}
 
-/** One plugin action on the saved file (Transcribe…), on request; leaving the screen cancels it. */
-function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string}) {
+/**
+ * One plugin action on a saved file (Transcribe…), on request; leaving the screen cancels it.
+ * What it writes gets its own actions in turn, minus the ones in `ran`, so a chain never loops.
+ */
+function ActionPanel({action, filepath, ran}: {action: ActionInfo; filepath: string; ran: readonly string[]}) {
   const [run, setRun] = useState<ActionRun>({state: 'idle'})
   const running = run.state === 'running' ? run.id : undefined
   useEffect(() => (running ? () => window.antoine.cancel(running) : undefined), [running])
@@ -341,6 +344,7 @@ function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string})
       <>
         <FileCard filepath={first} className="follow" />
         {rest.length > 0 && <p className="caption-text hint">Also saved: {rest.map(fileName).join(', ')}</p>}
+        <FileActions filepath={first} ran={[...ran, action.id]} />
       </>
     )
   }
@@ -380,8 +384,8 @@ function ActionPanel({action, filepath}: {action: ActionInfo; filepath: string})
   )
 }
 
-export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
-  // main decides which plugin actions apply to this file
+/** The plugin actions main finds for one saved file, each with its panel; `ran` are the ones this chain already used. */
+function FileActions({filepath, ran}: {filepath: string; ran: readonly string[]}) {
   const [actions, setActions] = useState<ActionInfo[]>([])
   const [actionsError, setActionsError] = useState<string>()
   useEffect(() => {
@@ -396,20 +400,30 @@ export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: 
   }, [filepath])
   return (
     <>
+      {actions
+        .filter(action => !ran.includes(action.id))
+        .map(action => (
+          <ActionPanel key={action.id} action={action} filepath={filepath} ran={ran} />
+        ))}
+      {actionsError && (
+        <p className="caption-text hint" role="alert">
+          Couldn’t list what else this file can do: {actionsError}
+        </p>
+      )}
+    </>
+  )
+}
+
+export function DoneScreen({filepath, onAnother}: {filepath: string; onAnother: () => void}) {
+  return (
+    <>
       <div className="mark ok" aria-hidden="true">
         <Icon name="check" size={32} />
       </div>
       <h1 className="title1">Saved</h1>
       <FileCard filepath={filepath} />
       <p className="caption-text hint">Drag the file anywhere to share it.</p>
-      {actions.map(action => (
-        <ActionPanel key={action.id} action={action} filepath={filepath} />
-      ))}
-      {actionsError && (
-        <p className="caption-text hint" role="alert">
-          Couldn’t list what else this file can do: {actionsError}
-        </p>
-      )}
+      <FileActions filepath={filepath} ran={[]} />
       <div className="grow" />
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another

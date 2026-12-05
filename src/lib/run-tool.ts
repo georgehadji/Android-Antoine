@@ -1,0 +1,32 @@
+import {spawn} from 'node:child_process'
+import path from 'node:path'
+import {debug} from './debug.js'
+
+/** Run a tool to completion; each output line goes to `onLine`. Rejects with the tail of stderr. */
+export function runTool(command: string, args: string[], onLine: (line: string) => void = () => {}, signal?: AbortSignal): Promise<void> {
+  debug(`spawn ${command} ${args.join(' ')}`)
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {signal, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']})
+    let tail = ''
+    let buffer = ''
+    const take = (chunk: Buffer, keep: boolean) => {
+      const text = chunk.toString('utf8')
+      if (keep) tail = (tail + text).slice(-2000)
+      buffer += text
+      const lines = buffer.split(/\r?\n/)
+      buffer = lines.pop() ?? ''
+      for (const line of lines) onLine(line)
+    }
+    child.stdout.on('data', (chunk: Buffer) => take(chunk, false))
+    child.stderr.on('data', (chunk: Buffer) => take(chunk, true))
+    child.on('error', reject)
+    child.on('close', code => {
+      debug(`${path.basename(command)} exit ${code}\n${tail}`)
+      if (code === 0) resolve()
+      else reject(new Error(tail.trim().split('\n').at(-1) || `${path.basename(command)} exited with code ${code}`))
+    })
+  })
+}
+
+/** A spawn error's code: 'ENOENT' when the tool isn't installed. */
+export const errorCode = (error: unknown) => (error as {code?: unknown}).code

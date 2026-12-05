@@ -120,6 +120,27 @@ test('an action that applies to no saved file says so and exits 1', async () => 
   assert.match(err, /^antoine: --notes doesn’t apply to this file\n$/)
 })
 
+test('a later action takes what an earlier one wrote, in flag order', async () => {
+  const speak: FileAction = {
+    id: 'speak',
+    label: 'Speak',
+    icon: 'volume',
+    help: 'speak',
+    appliesTo: file => file.endsWith('.txt'),
+    run: async file => [file.replace(/\.txt$/, '.voice.mp3')],
+  }
+  const registry = [fakeAction(file => file.endsWith('.mp4')), speak]
+  const chained = await run('ok', false, undefined, {actions: ['notes', 'speak'], registry})
+  assert.equal(chained.code, 0)
+  assert.deepEqual(chained.out, [saved, `${saved}.txt`, `${saved}.voice.mp3`])
+  // alone, or before what it needs, it has nothing to work on
+  for (const actions of [['speak'], ['speak', 'notes']]) {
+    const {code, err} = await run('ok', false, undefined, {actions, registry})
+    assert.equal(code, 1, actions.join())
+    assert.match(err, /--speak doesn’t apply/)
+  }
+})
+
 test('cancelling exits 1 and leaves no partial file behind', async () => {
   const controller = new AbortController()
   const running = run('hang', false, controller.signal)

@@ -96,17 +96,22 @@ export async function runHeadless(
       else if (!percent) io.err(`${message}\n`)
     }
     let failed = false
+    // a pipeline: each action also gets what earlier ones wrote (--transcribe --read-aloud), never its own output
+    let pool = report.files
     for (const action of requested) {
-      const files = report.files.filter(file => action.appliesTo(file))
-      if (files.length === 0 && report.files.length > 0) {
-        io.err(`antoine: --${action.id} doesn’t apply to ${report.files.length > 1 ? 'these files' : 'this file'}\n`)
+      const inputs = pool.filter(file => action.appliesTo(file))
+      if (inputs.length === 0 && pool.length > 0) {
+        io.err(`antoine: --${action.id} doesn’t apply to ${pool.length > 1 ? 'these files' : 'this file'}\n`)
         failed = true
       }
-      for (const file of files) {
-        const written = await action.run(file, {ffmpeg: ffmpegLocation}, actionStatus, signal)
+      const written: string[] = []
+      for (const file of inputs) {
+        const outputs = await action.run(file, {ffmpeg: ffmpegLocation}, actionStatus, signal)
         if (io.isTTY) io.err('\r\x1b[K')
-        for (const output of written) io.out(output)
+        for (const output of outputs) io.out(output)
+        written.push(...outputs)
       }
+      pool = [...pool, ...written]
     }
     if (report.warning) {
       io.err(`antoine: ${report.warning}\n`)

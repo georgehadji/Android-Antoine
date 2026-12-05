@@ -2,7 +2,7 @@
   "name": "antoine-desktop",
   "productName": "Antoine",
   "private": true,
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "Download any video. Paste, pick, done.",
   "author": "Polytonik",
   "license": "MIT",

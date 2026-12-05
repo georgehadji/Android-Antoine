@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {errorCode, runTool as run} from '../../lib/run-tool.js'
 import type {Whisper} from './install.js'
+import {PAUSE_MS, parseSilenceEnd, toParagraphs} from './paragraphs.js'
 
 export type Transcript = {txt: string; srt: string}
 
@@ -41,7 +42,7 @@ export async function transcribe(
     })
     const out = path.join(work, 'transcript')
     const threads = String(Math.min(8, os.availableParallelism()))
-    const whisperArgs = ['-m', opts.whisper.model, '-f', wav, '-l', 'auto', '-t', threads, '-pp', '-otxt', '-osrt', '-of', out]
+    const whisperArgs = ['-m', opts.whisper.model, '-f', wav, '-l', 'auto', '-t', threads, '-pp', '-osrt', '-of', out]
     await run(
       opts.whisper.cli,
       whisperArgs,
@@ -51,10 +52,18 @@ export async function transcribe(
       },
       signal,
     )
+    // where the long pauses end, for paragraph breaks; a second read of the WAV takes seconds
+    const pauseEnds: number[] = []
+    const silenceArgs = ['-nostdin', '-i', wav, '-af', `silencedetect=noise=-35dB:d=${PAUSE_MS / 1000}`, '-f', 'null', '-']
+    await run(opts.ffmpeg ?? 'ffmpeg', silenceArgs, line => {
+      const end = parseSilenceEnd(line)
+      if (end !== undefined) pauseEnds.push(end)
+    }, signal)
     const target = transcriptPaths(opts.file)
     // copy, not rename: the temp folder can be on another drive
-    await fs.copyFile(`${out}.txt`, target.txt)
     await fs.copyFile(`${out}.srt`, target.srt)
+    // whisper's own .txt is one line per segment; this reads as text, in paragraphs
+    await fs.writeFile(target.txt, toParagraphs(await fs.readFile(`${out}.srt`, 'utf8'), pauseEnds))
     return target
   } catch (error) {
     if (signal?.aborted) throw new Error('Transcription cancelled.')

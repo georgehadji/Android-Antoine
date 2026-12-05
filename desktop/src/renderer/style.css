@@ -913,6 +913,11 @@ select.pill {
   font-family: inherit;
   font-weight: 520;
 }
+/* the open list is a Windows popup that keeps a light background in dark mode, so it takes the theme's colours outright */
+select.pill option {
+  background: var(--fill-solid);
+  color: var(--label);
+}
 .about {
   margin-top: 6px;
   font-size: 13px;

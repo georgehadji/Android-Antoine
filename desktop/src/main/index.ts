@@ -18,6 +18,7 @@ import {
   type NativeImage,
 } from 'electron'
 import electronUpdater from 'electron-updater'
+import appIcon from '../../build/icon.png?asset'
 import {nodeEngine} from '../../../src/lib/node-engine.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import {ACTIONS} from '../../../src/plugins/index.js'
@@ -220,9 +221,14 @@ function showWindow() {
 }
 
 /** The tray icon is the way back to a hidden window, and the way to really quit. */
-async function createTray() {
-  // the app's own icon, from its .exe: nothing extra to ship
-  const icon = await app.getFileIcon(process.execPath, {size: 'small'}).catch(() => nativeImage.createEmpty())
+function createTray() {
+  // a sharp 16px icon at every display scale, from the app's 512px icon
+  const big = nativeImage.createFromPath(appIcon)
+  const icon = nativeImage.createEmpty()
+  for (const scaleFactor of [1, 1.25, 1.5, 2]) {
+    const size = Math.round(16 * scaleFactor)
+    icon.addRepresentation({scaleFactor, buffer: big.resize({width: size, height: size, quality: 'best'}).toPNG()})
+  }
   tray = new Tray(icon)
   tray.setToolTip('Antoine')
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -301,7 +307,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.on('updated', () => win?.setTitleBarOverlay({color: '#00000000', symbolColor: symbolColor(), height: 36}))
     registerIpc()
     createWindow()
-    void createTray()
+    createTray()
     checkForAppUpdate()
   })
 }

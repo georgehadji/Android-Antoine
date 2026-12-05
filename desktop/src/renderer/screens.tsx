@@ -51,7 +51,7 @@ export function InputScreen(props: {
         className="field"
         onSubmit={event => {
           event.preventDefault()
-          onSubmit(value)
+          if (value.trim()) onSubmit(value)
         }}
       >
         <Icon name="link" />
@@ -61,6 +61,14 @@ export function InputScreen(props: {
           placeholder="Paste a link"
           value={value}
           onChange={event => onChange(event.target.value)}
+          // a pasted link starts at once; a typed one starts on Enter
+          onPaste={event => {
+            const pasted = event.clipboardData.getData('text').trim()
+            if (!/^https?:\/\/\S+$/i.test(pasted)) return
+            event.preventDefault()
+            onChange(pasted)
+            onSubmit(pasted)
+          }}
           list="history"
           spellCheck={false}
           autoFocus
@@ -70,9 +78,6 @@ export function InputScreen(props: {
             <option key={entry} value={entry} />
           ))}
         </datalist>
-        <button className="pill accent" type="submit" disabled={!value.trim()}>
-          Download
-        </button>
       </form>
       {warning ? (
         <p className="warning" role="alert">

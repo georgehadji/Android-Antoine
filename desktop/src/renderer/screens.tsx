@@ -344,7 +344,9 @@ function ActionPanel({action, filepath, ran}: {action: ActionInfo; filepath: str
       <>
         <FileCard filepath={first} className="follow" />
         {rest.length > 0 && <p className="caption-text hint">Also saved: {rest.map(fileName).join(', ')}</p>}
-        <FileActions filepath={first} ran={[...ran, action.id]} />
+        {run.files.map(file => (
+          <FileActions key={file} filepath={file} ran={[...ran, action.id]} />
+        ))}
       </>
     )
   }

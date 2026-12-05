@@ -9,7 +9,15 @@ test('short text is one piece, with its whitespace tidied', () => {
 test('pieces end at sentence ends and line breaks, packed up to max', () => {
   assert.deepEqual(splitText('One. Two! Three? Four.', 10), ['One. Two!', 'Three?', 'Four.'])
   assert.deepEqual(splitText('“Quoted.” Next one.', 10), ['“Quoted.”', 'Next one.'])
-  assert.deepEqual(splitText('line one\nline two', 8), ['line one', 'line two'])
+  assert.deepEqual(splitText('line one\nline two', 9), ['line one.', 'line two'])
+})
+
+test('a line with no closing punctuation gets a full stop, so the voice pauses', () => {
+  assert.deepEqual(splitText('Intro\r\nToday we look,\nthen we go.\nDone', 100), ['Intro. Today we look, then we go. Done'])
+})
+
+test('a hard cut never splits an emoji in half', () => {
+  assert.deepEqual(splitText('a😀😀', 2), ['a', '😀', '😀'])
 })
 
 test('a sentence longer than max is cut at its last space, or mid-word with none', () => {

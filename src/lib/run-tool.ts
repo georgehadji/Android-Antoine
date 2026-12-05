@@ -8,17 +8,20 @@ export function runTool(command: string, args: string[], onLine: (line: string) 
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {signal, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']})
     let tail = ''
-    let buffer = ''
-    const take = (chunk: Buffer, keep: boolean) => {
-      const text = chunk.toString('utf8')
-      if (keep) tail = (tail + text).slice(-2000)
-      buffer += text
-      const lines = buffer.split(/\r?\n/)
-      buffer = lines.pop() ?? ''
-      for (const line of lines) onLine(line)
+    // one line buffer per stream, so a half line on one is never glued to the other's
+    const lines = (keep: boolean) => {
+      let buffer = ''
+      return (chunk: Buffer) => {
+        const text = chunk.toString('utf8')
+        if (keep) tail = (tail + text).slice(-2000)
+        buffer += text
+        const done = buffer.split(/\r?\n/)
+        buffer = done.pop() ?? ''
+        for (const line of done) onLine(line)
+      }
     }
-    child.stdout.on('data', (chunk: Buffer) => take(chunk, false))
-    child.stderr.on('data', (chunk: Buffer) => take(chunk, true))
+    child.stdout.on('data', lines(false))
+    child.stderr.on('data', lines(true))
     child.on('error', reject)
     child.on('close', code => {
       debug(`${path.basename(command)} exit ${code}\n${tail}`)

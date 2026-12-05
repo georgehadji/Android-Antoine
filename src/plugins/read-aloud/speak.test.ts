@@ -66,7 +66,8 @@ test('readAloud speaks every piece in order and encodes them into one mp3', asyn
 
   assert.equal(mp3, voicePath(path.join(dir, 'Talk.txt')))
   assert.equal(inputs.length, 2)
-  assert.equal(fs.readFileSync(mp3, 'utf8'), inputs.join(''))
+  // the first piece is 6001 characters: its odd last byte is dropped, so later samples stay aligned
+  assert.equal(fs.readFileSync(mp3, 'utf8'), inputs.map(input => (input.length % 2 ? input.slice(0, -1) : input)).join(''))
   assert.equal(progress.at(-1), 100)
   assert.ok(progress[0]! < 100)
   const ffmpeg = calls.at(-1)!
@@ -95,6 +96,8 @@ test('empty text and missing ffmpeg say so', async () => {
 
 test('cancelling stops the request and leaves no temp folder', async () => {
   const before = workDirs()
+  const earlier = voicePath(path.join(dir, 'Talk.txt'))
+  fs.writeFileSync(earlier, 'earlier reading')
   mode = 'hang'
   const abort = new AbortController()
   try {
@@ -105,5 +108,5 @@ test('cancelling stops the request and leaves no temp folder', async () => {
     mode = 'ok'
   }
   assert.deepEqual(workDirs(), before)
-  assert.equal(fs.existsSync(voicePath(path.join(dir, 'Talk.txt'))), true, 'an earlier file is left alone')
+  assert.equal(fs.readFileSync(earlier, 'utf8'), 'earlier reading', 'an earlier file is left alone')
 })

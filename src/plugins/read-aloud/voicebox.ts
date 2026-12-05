@@ -25,7 +25,8 @@ export async function health(base: string, signal?: AbortSignal): Promise<void> 
     if (!reply.ok) throw new Error(NOT_RUNNING)
   } catch (error) {
     if (signal?.aborted) throw error
-    throw new Error(NOT_RUNNING)
+    // a busy Voicebox (loading a model, speaking for another app) can answer late: that isn't "not running"
+    throw new Error(limit.timedOut ? 'Voicebox isn’t answering. Wait for it to finish what it’s doing and try again.' : NOT_RUNNING)
   } finally {
     limit.clear()
   }

@@ -6,6 +6,8 @@
  */
 export function splitText(text: string, max: number): string[] {
   const sentences = text
+    // a line with no closing punctuation (a title, a caption line) gets a full stop, so the voice still pauses
+    .replace(/([^\s.!?…,;:"'”’)\]])[ \t]*(?=\r?\n)/g, '$1.')
     .split(/(?<=[.!?…]["'”’)\]]*)\s+|\s*\n\s*/)
     .map(sentence => sentence.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
@@ -24,7 +26,9 @@ function cut(sentence: string, max: number): string[] {
   let rest = sentence
   while (rest.length > max) {
     const space = rest.lastIndexOf(' ', max)
-    const at = space > 0 ? space : max
+    let at = space > 0 ? space : max
+    // never cut between the two halves of an emoji or other astral character
+    if (space <= 0 && at > 1 && /[\ud800-\udbff]/.test(rest[at - 1]!)) at--
     parts.push(rest.slice(0, at))
     rest = rest.slice(at).trimStart()
   }

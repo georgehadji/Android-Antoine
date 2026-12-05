@@ -29,7 +29,9 @@ export async function readAloud(
     const total = pieces.reduce((sum, piece) => sum + piece.length, 0)
     let done = 0
     for (const piece of pieces) {
-      await fs.appendFile(pcm, await speech(opts.baseUrl, piece, signal))
+      const audio = await speech(opts.baseUrl, piece, signal)
+      // 16-bit samples: a stray byte would shift every later sample into noise
+      await fs.appendFile(pcm, audio.length % 2 ? audio.subarray(0, -1) : audio)
       done += piece.length
       onProgress(Math.floor((done / total) * 100))
     }

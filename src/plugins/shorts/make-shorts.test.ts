@@ -45,8 +45,8 @@ const completed = {
   status: 'completed',
   result: {
     clips: [
-      {title: 'The hook', video_url: '/videos/j1/clip_1.mp4'},
-      {title: 'Why? Because', video_url: '/videos/j1/clip_2.mp4'},
+      {video_title_for_youtube_short: 'The hook', video_url: '/videos/j1/clip_1.mp4'},
+      {video_title_for_youtube_short: 'Why? Because', video_url: '/videos/j1/clip_2.mp4'},
     ],
   },
 }

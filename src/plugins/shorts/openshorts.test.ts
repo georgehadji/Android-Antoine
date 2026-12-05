@@ -101,9 +101,9 @@ test('parseStatus: every state, relative clip URLs and missing parts', () => {
         status: 'completed',
         result: {
           clips: [
-            {title: 'Hook', video_url: '/videos/j1/clip_1.mp4'},
+            {video_title_for_youtube_short: 'Hook', video_url: '/videos/j1/clip_1.mp4'},
             {video_url: 'https://cdn.example/clip_2.mp4'},
-            {title: 'no url'},
+            {video_title_for_youtube_short: 'no url'},
           ],
         },
       },

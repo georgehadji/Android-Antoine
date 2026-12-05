@@ -110,12 +110,17 @@ export function parseStatus(json: unknown, base: string): Job {
   const log = last ? {log: last} : {}
   if (body.status === 'failed') return {state: 'failed', ...log}
   if (body.status !== 'completed') return {state: 'waiting', ...log}
-  const clips = Array.isArray(body.result?.clips) ? (body.result.clips as {title?: unknown; video_url?: unknown}[]) : []
+  type RawClip = {video_title_for_youtube_short?: unknown; video_url?: unknown}
+  const clips = Array.isArray(body.result?.clips) ? (body.result.clips as RawClip[]) : []
   return {
     state: 'done',
     clips: clips
       .filter(clip => typeof clip?.video_url === 'string')
-      .map(clip => ({...(typeof clip.title === 'string' && clip.title.trim() ? {title: clip.title} : {}), url: resolve(base, clip.video_url as string)})),
+      .map(clip => {
+        // OpenShorts writes a title per platform; the YouTube Shorts one fits a file name best
+        const title = clip.video_title_for_youtube_short
+        return {...(typeof title === 'string' && title.trim() ? {title} : {}), url: resolve(base, clip.video_url as string)}
+      }),
   }
 }
 

@@ -7,7 +7,9 @@ under `src/plugins/` plus one registry line. Same shape as Read aloud with Voice
 
 **Status (December 2026):** Make shorts is built, per `SHORTS-PLAN.md`, in `src/plugins/shorts/`, with a folder
 card for its clips in the desktop app. Tested against a fake OpenShorts (unit tests and end to end, CLI and
-desktop app); not yet run against a real OpenShorts install.
+desktop app), and run against a real OpenShorts install with a local Ollama picking the moments: a 9-minute
+video gave six 1080×1920 clips with captions in about 10 minutes on the CPU. OpenShorts' pinned mediapipe
+0.10.14 is gone from PyPI (upstream issue #225), so that install needed a local patch to build.
 
 ## What OpenShorts is
 

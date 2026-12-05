@@ -71,7 +71,7 @@ export type HeadlessIo = {
 
 /** The whole scriptable run: provision, download, then each requested plugin action, report. Returns the exit code instead of exiting. */
 export async function runHeadless(
-  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'> & {actions?: string[]},
+  request: Omit<HeadlessOptions, 'ytdlp' | 'ffmpegLocation'> & {actions?: string[]; better?: boolean},
   io: HeadlessIo,
   signal: AbortSignal,
   actions: readonly FileAction[] = ACTIONS,
@@ -110,7 +110,7 @@ export async function runHeadless(
       }
       const written: string[] = []
       for (const file of inputs) {
-        const outputs = await action.run(file, {ffmpeg: ffmpegLocation}, actionStatus, signal)
+        const outputs = await action.run(file, {ffmpeg: ffmpegLocation, better: request.better ?? false}, actionStatus, signal)
         if (io.isTTY) io.err('\r\x1b[K')
         for (const output of outputs) io.out(output)
         written.push(...outputs)

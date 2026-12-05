@@ -17,6 +17,8 @@ export type CliArgs = {
   actions: string[]
   /** Save only this part of the video (--clip 1:20-2:05; scriptable mode only). */
   clip?: Clip
+  /** Plugin actions use their slower, more accurate tools (--better: the bigger speech model). */
+  better?: true
   outDir?: string
   error?: string
 }
@@ -38,6 +40,8 @@ export function parseArgs(args: string[], actionIds: readonly string[] = []): Cl
       result.mp3 = true
     } else if (arg === '--playlist') {
       result.playlist = true
+    } else if (arg === '--better') {
+      result.better = true
     } else if (arg.startsWith('--') && actionIds.includes(arg.slice(2))) {
       if (!result.actions.includes(arg.slice(2))) result.actions.push(arg.slice(2))
     } else if (arg === '--clip' || arg.startsWith('--clip=')) {
@@ -86,6 +90,7 @@ export function parseArgs(args: string[], actionIds: readonly string[] = []): Cl
   if (result.playlist && !scripted) return {...result, error: '--playlist needs --best or --mp3'}
   if (result.clip && !scripted) return {...result, error: '--clip needs --best or --mp3'}
   if (result.clip && result.playlist) return {...result, error: 'use either --clip or --playlist, not both'}
+  if (result.better && result.actions.length === 0) return {...result, error: '--better goes with an action, like --transcribe'}
   if (result.actions.length > 0 && !scripted) return {...result, error: `--${result.actions[0]} needs --best or --mp3`}
   return result
 }

@@ -119,3 +119,9 @@ test('--clip takes a start and end, either side open, with --best or --mp3 only'
   assert.match(parseArgs(['--clip', '1:20-2:05', url]).error ?? '', /--clip needs --best or --mp3/)
   assert.match(parseArgs(['--best', '--playlist', '--clip', '0-5', url]).error ?? '', /not both/)
 })
+
+test('--better goes with a file action', () => {
+  const url = 'https://example.com/v'
+  assert.equal(parseArgs(['--mp3', '--transcribe', '--better', url], ['transcribe']).better, true)
+  assert.match(parseArgs(['--mp3', '--better', url], ['transcribe']).error ?? '', /--better goes with an action/)
+})

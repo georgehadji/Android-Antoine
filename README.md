@@ -84,6 +84,11 @@ that almost never goes quiet, with words that repeat) gets lyrics instead: a
 line per sung phrase, and a blank line between verses and choruses. Talk over
 background music stays in paragraphs. The `.srt` keeps the timings either way.
 
+Transcribing uses whisper.cpp's base model (148 MB, fetched on first use). For
+songs and languages other than English, add `--better`, or turn on
+**Better transcription** in the desktop app's Settings: a larger model (514 MB,
+fetched the first time it's used) that hears far more, at about half the speed.
+
 Make shorts needs [OpenShorts](https://github.com/mutonby/openshorts)
 running on your machine (Docker; it picks the moments with Gemini or a local
 LLM). Antoine uploads the video to it, shows its progress, and saves the clips

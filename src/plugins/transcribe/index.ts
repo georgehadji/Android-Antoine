@@ -12,10 +12,10 @@ export const transcription: Plugin = {
       id: 'transcribe',
       label: 'Transcribe',
       icon: 'captions',
-      help: 'also write a .txt and .srt transcript\n(first use fetches whisper.cpp and a 148 MB speech model)',
+      help: 'also write a .txt and .srt transcript\n(first use fetches whisper.cpp and a 148 MB speech model; 514 MB with --better)',
       appliesTo: file => HAS_SOUND.test(file),
       run: async (file, tools, onStatus, signal) => {
-        const whisper = await ensureWhisper(onStatus, signal)
+        const whisper = await ensureWhisper(onStatus, signal, tools.better)
         onStatus('transcribing…')
         const {txt, srt} = await transcribe({whisper, ffmpeg: tools.ffmpeg, file}, percent => onStatus(`transcribing… ${percent}%`), signal)
         return [txt, srt]

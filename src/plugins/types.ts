@@ -22,7 +22,11 @@ export type Plugin = {
 export type Status = (message: string) => void
 
 /** What the host has already found, so a plugin need not look again. */
-export type Tools = {ffmpeg?: string}
+export type Tools = {
+  ffmpeg?: string
+  /** The user chose slower, more accurate work where a plugin offers it (Settings → Better transcription, or --better). */
+  better?: boolean
+}
 
 export type FileAction = {
   /** Unique, lower-case; also the CLI flag (--<id>) that runs it after a --best/--mp3 download. */

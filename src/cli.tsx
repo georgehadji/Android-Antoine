@@ -33,6 +33,8 @@ const HELP = `
     --mp3           download audio only as mp3, then exit
     --playlist      with --best/--mp3: every video of a playlist link
     --clip <a-b>    with --best/--mp3: only the part from a to b, like 1:20-2:05
+    --better        with --transcribe: a bigger speech model, better for songs
+                    and languages other than English (514 MB on first use)
                     (1:20- runs to the end, -2:05 starts at the beginning)
 ${ACTIONS.map(({id, help}) => {
   const [first, ...rest] = help.split('\n')
@@ -77,7 +79,7 @@ if (args.best || args.mp3) {
   const io = {out: (line: string) => console.log(line), err: (text: string) => process.stderr.write(text), isTTY: Boolean(process.stderr.isTTY)}
   process.exit(
     await runHeadless(
-      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), actions: args.actions, outDir, ...(args.clip ? {clip: args.clip} : {})},
+      {url: args.initialUrl!, audio: Boolean(args.mp3), playlist: Boolean(args.playlist), actions: args.actions, outDir, ...(args.clip ? {clip: args.clip} : {}), ...(args.better ? {better: true} : {})},
       io,
       controller.signal,
     ),

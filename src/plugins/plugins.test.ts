@@ -5,7 +5,7 @@ import {ACTIONS, PLUGINS, pluginChoices} from './index.js'
 // What every registered plugin must satisfy, so a new one cannot break the CLI or the window.
 
 // the CLI's own flags; an action id becomes `--<id>`, so it must not shadow one
-const CORE_FLAGS = ['best', 'mp3', 'playlist', 'output', 'theme', 'help', 'version']
+const CORE_FLAGS = ['best', 'mp3', 'playlist', 'clip', 'better', 'output', 'theme', 'help', 'version']
 
 test('action ids are unique, lower-case, and leave the core flags alone', () => {
   const ids = ACTIONS.map(action => action.id)

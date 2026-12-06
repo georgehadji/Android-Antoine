@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator; the arm64 files have not run on a device. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike) needs a phone and has not started; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator; the arm64 files have not run on a device. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike, `android/spike`) is mostly done on the emulator: yt-dlp, our ffmpeg and QuickJS-NG downloaded and merged a YouTube video and an mp3 (results in §3.3). It has not run on a phone, and the WebView sign-in and the targetSdk 37 build are not tried; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -287,7 +287,7 @@ def download(argv, cookies, listener, cancel)  # listener.progress(dict) / proce
 - The adapter adds these arguments, not `core`:
   - `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so`
   - `--ffmpeg-location <nativeLibraryDir>/libffmpeg.so`
-  - `--cache-dir <cacheDir>/yt-dlp`, so YouTube's player code and solved challenges are reused across probes instead of solved again each time
+  - `--cache-dir <cacheDir>/yt-dlp`, because the default `~/.cache` does not exist on Android. The spike showed this does **not** save the JS challenge: yt-dlp 2026.12.06 solves it again on every extraction (see the spike results below)
   - `--ignore-config` and `--no-plugin-dirs`, so yt-dlp never reads a config file or loads plugin code from a folder. `parse_options` reads config files unless told not to.
 - Stall watchdog: a coroutine `withTimeout` restarts on every event, with the desktop's limits (2 min preparing, 90 s downloading, none while processing).
 
@@ -314,6 +314,19 @@ def download(argv, cookies, listener, cancel)  # listener.progress(dict) / proce
 - A compromised authority forced the Chaquopy 17.2.0 release ([#1490](https://github.com/chaquo/chaquopy/issues/1490), 2026-11-25).
 - A yt-dlp update can't fix a bad list. Only an app release can, so the app needs a fast release path (§7.6).
 - **ffmpeg uses the same list.** The adapter sets `SSL_CERT_FILE` to certifi's file for the whole process; Python's `ssl` and the patched ffmpeg (§3.2) both read it. Child processes inherit the variable.
+
+**Spike results (step 3, 2026-12-07).** The spike is `android/spike` (a separate Gradle build: `fetch.sh`, then `gradlew -p spike :app:assembleDebug`). It ran on the x86_64 emulator from §3.2's check (Android 36, 16 KB pages, a fast desktop CPU). It has not run on a phone.
+- **What works.** Python 3.13 on Chaquopy 17.2.0 with AGP 9.5.3 loads the yt-dlp release file (SHA-256 checked) from `filesDir`. `libffmpeg.so` and `libqjs.so` run from `nativeLibraryDir` as child processes. yt-dlp finds both (`JS runtimes: quickjs-ng-0.18.0`, `exe versions: ffmpeg 9.1`), solves YouTube's JS challenge, and downloads and merges a video (mp4) and makes an mp3. certifi, `SSL_CERT_FILE` and the `yt_dlp_ejs` solver script need no extra work: the yt-dlp release file carries the solver.
+- **Times** (emulator): `import yt_dlp` 1.3–2.0 s; the first probe 14–15 s, of which about 9.3 s is QuickJS solving the challenge and about 5 s is six network requests. A download from the probe's saved info takes 1–2 s for a video or an mp3 (a 19 s video). Peak Python memory 244–262 MB.
+- **The challenge is solved again on every extraction.** yt-dlp 2026.12.06 turns its own preprocessed-player cache off (`_ENABLE_PREPROCESSED_PLAYER_CACHE = False`), and a second probe took the same 13–14 s with `cachedir` set. So the saved probe info is the only thing that avoids a second 9 s: the download must load it, never extract again. A phone's CPU is probably slower than this emulator's, so this is the number to measure on a phone.
+- **Load the saved info the way `--load-info-json` does.** The probe's JSON carries its own pick (`requested_formats`, and fields merged from it). Handed to yt-dlp as it is, a download of one format got a 403 for itag 251, 140 and 395 (the request had mixed parameters), while a merge worked. After `sanitize_info(info, True)`, which the command line does first, every single format and the merge worked. The bridge must go through `parse_options` and `download_with_info_file` (as planned), or call `sanitize_info` itself.
+- **The info's leftover `height` names an mp3 "… 240p.mp3".** The output template reads `height` from the probe's video pick. Audio choices need their own template (`Choice.template`), checked by a test.
+- **Bot check.** After repeated test runs (a few probes and downloads within about half an hour) from one IP, one download got "Sign in to confirm you're not a bot". That is the path §3.5 (cookies, WebView sign-in) covers.
+- **Two builds are not the same by default.** `app.imy`, `requirements-common.imy` and `build.json` differ (compiled `.pyc` files). With `chaquopy { defaultConfig { pyc { src = false; pip = false } } }` all 72 files of two clean builds had equal checksums, and the app still ran (import 2.0 s instead of 1.3 s, not compared like for like). Use it.
+- **APK sizes** (debug, both ABIs, 31.6 MB): Chaquopy's Python files 9.6 MB (this includes the per-ABI parts of both), yt-dlp 2.9 MB, dex 2.5 MB, Chaquopy's native libraries 4.9 MB per ABI, our ffmpeg and QuickJS 3.1 MB (arm64) and 3.5 MB (x86_64) compressed. One ABI is roughly 21 to 22 MB before minifying (not measured on its own).
+- **Gotchas.** Package names with `;` need extra quotes with `sdkmanager.bat` (cmd splits them); a JRE has no compiler, so Gradle needs a JDK; `curl` and `docker cp` need path conversion off or on, not mixed (Git Bash).
+- **Not done.** The arm64 build on a device; the WebView sign-in; the build with targetSdk 37 (the rule applies on Android 17, and the emulator is Android 36); the Python part of the APK with and without each extra package; timings on a phone.
+- **Go/no-go so far.** Chaquopy: go. yt-dlp in-process with our ffmpeg: go. QuickJS-NG: works, but about 9 s per extraction on a fast emulator. Decide it after a phone run; the fallback is to show "Preparing…" for the challenge, and the spike's saved-info design keeps it to once per link.
 
 ### 3.4 `stt`: whisper.cpp in its own process (deferred)
 

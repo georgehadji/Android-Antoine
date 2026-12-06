@@ -1,0 +1,6 @@
+.gradle/
+build/
+local.properties
+# fetched by fetch.sh, not kept in git
+app/src/main/assets/yt-dlp
+app/src/main/jniLibs/

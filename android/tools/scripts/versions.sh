@@ -1,6 +1,12 @@
 # shellcheck shell=bash disable=SC2034
 # Every source the native builds use, pinned. A bump is a reviewed change.
 # The trust is the hash (or the commit): a download that does not match stops the build.
+# Where the first download was checked against upstream, it says so beside the hash:
+#   NDK: sha256 as pinned here, sha1 matches Google's published value.
+#   ffmpeg: gpg signature good for key FCF986EA15E6E293A5644F10B4322F04D67658D8 (ffmpeg.org/ffmpeg-devel.asc).
+#   mbedTLS: equals the release's own mbedtls-3.6.8-sha256sum.txt (a checksum, not a signature).
+#   LAME: no signature or checksum found at upstream; the hash is trust on first use.
+# A bump must repeat these checks.
 
 NDK_VERSION=r28c
 NDK_URL=https://dl.google.com/android/repository/android-ndk-r28c-linux.zip

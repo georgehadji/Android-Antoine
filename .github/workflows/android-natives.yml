@@ -11,7 +11,12 @@ on:
   push:
     tags: ['android-natives-v*']
 
-# the same image and the same folders for every build, so the files come out the same
+# read-only by default; only the release job asks for more
+permissions:
+  contents: read
+
+# the same image (pinned by digest) and the same folders for every build. apt packages
+# are not pinned: the build log prints their versions, so a changed hash can be traced.
 env:
   CACHE: /cache
   WORK: /work
@@ -20,7 +25,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    container: ubuntu:24.04
+    container: ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
     strategy:
       matrix:
         abi: [arm64-v8a, x86_64]
@@ -29,6 +34,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake nasm curl xz-utils bzip2 unzip git patch ca-certificates zlib1g-dev file
+      - run: gcc --version | head -n 1; cmake --version | head -n 1; nasm -v; make --version | head -n 1
       - uses: actions/checkout@v5
       - uses: actions/cache@v4
         with:
@@ -47,7 +53,7 @@ jobs:
   # the jobs yt-dlp gives it. This is the only place the trimmed ffmpeg runs in CI.
   host-test:
     runs-on: ubuntu-24.04
-    container: ubuntu:24.04
+    container: ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
     steps:
       - run: |
           apt-get update

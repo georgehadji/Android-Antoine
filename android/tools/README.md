@@ -19,12 +19,19 @@ scripts/build-all.sh                 # both ABIs; or: scripts/build-all.sh arm64
 ```
 
 The NDK (about 700 MB) is downloaded once into `.cache/`. The result is in `out/<abi>/`.
-For files that match the CI build bit for bit, build at the CI's folders: `CACHE=/cache WORK=/work OUT=/out`.
+For files that match the CI build bit for bit, build at the CI's folders (`CACHE=/cache WORK=/work OUT=/out`)
+and with the same toolchain: the CI image is pinned by digest in the workflow, but its apt packages
+(gcc, cmake, nasm) are not, and the CI log prints their versions. The same sources with other
+versions can give other bytes.
+
+The docker command keeps the NDK in a named volume (`antoine-natives-cache`) and writes the
+result to `android/tools/out/`, on the host.
 
 On Windows, run it in WSL or a Linux container, for example:
 
 ```sh
-docker run --rm -v "$PWD:/repo" -e CACHE=/cache -e WORK=/work -e OUT=/out ubuntu:24.04 bash -c \
+docker run --rm -v "$PWD:/repo" -v "$PWD/android/tools/out:/out" -v antoine-natives-cache:/cache \
+  -e CACHE=/cache -e WORK=/work -e OUT=/out ubuntu:24.04 bash -c \
   'apt-get update && apt-get install -y build-essential cmake nasm curl xz-utils bzip2 unzip git patch zlib1g-dev ca-certificates file && /repo/android/tools/scripts/build-all.sh'
 ```
 

@@ -239,7 +239,7 @@ sealed interface Failure {
   - demuxers: mov (mp4, m4a), matroska (webm), mp3, wav, aac, flac, ogg, hls, mpegts
   - muxers: mp4, ipod (m4a), matroska, webm, mp3, wav
   - audio decoders: aac, opus, vorbis, mp3, flac, pcm
-  - **video decoders: h264, hevc, vp9.** Video is copied, never re-encoded, but step 2 showed that ffmpeg needs a decoder to read a stream's size and pixel format while probing. Without h264 it refuses an HLS stream (MPEG-TS has no size header); without vp9 it refuses to put vp9 into an mp4. AV1 has no decoder: its size is in the stream header. These three add about 1.2 MB.
+  - **video decoders: h264, hevc, vp9.** Video is copied, never re-encoded, but step 2 showed that ffmpeg needs a decoder to read a stream's size and pixel format while probing. Without h264 it refuses an HLS stream (MPEG-TS has no size header); without vp9 it refuses to put vp9 into an mp4. AV1 has no decoder: its size is in the stream header, and the host test puts AV1 into an mp4 without one. Measured on the Android builds, these three add 1.5 MB on arm64-v8a (3.43 to 4.95 MB) and 2.6 MB on x86_64 (3.84 to 6.45 MB).
   - encoder: libmp3lame (and pcm for wav)
   - filters: aresample, aformat, anull and the buffer pair (silencedetect returns with transcription)
   - protocols: file, pipe, http, https, tcp, tls, hls, crypto. yt-dlp's `--download-sections` has ffmpeg fetch the ranges itself.
@@ -252,9 +252,9 @@ sealed interface Failure {
   - `-fstack-protector-strong -D_FORTIFY_SOURCE=2`
   - `-Wl,-z,relro,-z,now,-z,noexecstack`
   - `-pie`, and `-Wl,-z,max-page-size=16384` for 16 KB pages
-  - `scripts/check.sh` reads each finished file and fails on a missing protection, an unaligned segment or a library outside Android
+  - `scripts/check.sh` reads each finished file and fails on a missing protection (including fortified libc calls), an unaligned segment or a library outside Android
 - **Built sizes (step 2, stripped):** `libffmpeg.so` 4.95 MB (arm64-v8a) and 6.45 MB (x86_64); `libqjs.so` 1.23 MB and 1.28 MB. Per APK that is about 6.2 MB (arm64), before Python, yt-dlp and the app.
-- **Repeatable:** two builds in two fresh containers, at the same folders, gave the same SHA-256 for the arm64 files.
+- **Repeatable:** two builds in two fresh containers, at the same folders and with the same toolchain, gave the same SHA-256 for the arm64 files. The CI image is pinned by digest; its apt packages (gcc, cmake, nasm) are not, and the CI log prints their versions.
 
 ### 3.3 `ytdlp`: yt-dlp on Chaquopy
 

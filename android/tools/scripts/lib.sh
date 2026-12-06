@@ -39,8 +39,15 @@ install_ndk() {
   NDK=$CACHE/ndk-$NDK_VERSION/android-ndk-$NDK_VERSION
   if [ ! -d "$NDK" ]; then
     fetch "ndk-$NDK_VERSION.zip" "$NDK_URL" "$NDK_SHA256"
+    # unzip into a temporary folder and move it in one step: a stopped unzip must not
+    # leave a half-filled folder that the next run takes for an installed NDK
+    local tmp=$CACHE/ndk-$NDK_VERSION.tmp
+    rm -r "$tmp" 2>/dev/null || true
+    mkdir -p "$tmp"
+    unzip -q "$CACHE/ndk-$NDK_VERSION.zip" -d "$tmp"
     mkdir -p "$CACHE/ndk-$NDK_VERSION"
-    unzip -q "$CACHE/ndk-$NDK_VERSION.zip" -d "$CACHE/ndk-$NDK_VERSION"
+    mv "$tmp/android-ndk-$NDK_VERSION" "$NDK"
+    rm -r "$tmp"
   fi
 }
 

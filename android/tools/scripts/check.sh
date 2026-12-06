@@ -24,10 +24,15 @@ check_file() {
   grep -E 'GNU_STACK' <<<"$program" | grep -q 'RWE' && problems+=("executable stack")
   grep -q 'TEXTREL' <<<"$dynamic" && problems+=("text relocations")
   grep -q '__stack_chk_fail' <<<"$syms" || problems+=("no stack protector")
+  # _FORTIFY_SOURCE: fortified libc calls show up as imports such as __memcpy_chk, __strlen_chk
+  grep -E '__[a-z0-9_]+_chk' <<<"$syms" | grep -qv '__stack_chk' || problems+=("no fortified libc calls (_FORTIFY_SOURCE not applied)")
   # every loadable segment aligned to 16 KB, for phones with 16 KB pages
+  local aligns
+  aligns=$(awk '$1 == "LOAD" {print $NF}' <<<"$program")
+  [ -n "$aligns" ] || problems+=("no LOAD segments found in readelf output")
   while read -r align; do
-    [ $((align)) -ge 16384 ] || problems+=("LOAD segment aligned to $align, not 16384")
-  done < <(awk '$1 == "LOAD" {print $NF}' <<<"$program")
+    [ -z "$align" ] || [ $((align)) -ge 16384 ] || problems+=("LOAD segment aligned to $align, not 16384")
+  done <<<"$aligns"
   # shellcheck disable=SC2155
   local extra=$(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<<"$dynamic" | grep -vxE "$ALLOWED_LIBS" || true)
   [ -z "$extra" ] || problems+=("asks for libraries outside Android: $(tr '\n' ' ' <<<"$extra")")

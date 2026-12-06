@@ -12,4 +12,7 @@ for abi in "${abis[@]}"; do
   bash "$here/build-ffmpeg.sh" "$abi"
 done
 bash "$here/check.sh" "${abis[@]}"
-(cd "$OUT" && sha256sum -- */libffmpeg.so */libqjs.so > SHA256SUMS && cat SHA256SUMS)
+# only the ABIs built now, not whatever else is left in OUT (an old ABI, the host test build)
+sums=()
+for abi in "${abis[@]}"; do sums+=("$abi/libffmpeg.so" "$abi/libqjs.so"); done
+(cd "$OUT" && sha256sum -- "${sums[@]}" > SHA256SUMS && cat SHA256SUMS)

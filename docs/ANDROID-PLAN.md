@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done except the run on a phone. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike) needs a phone and has not started; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator; the arm64 files have not run on a device. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike) needs a phone and has not started; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -259,6 +259,7 @@ sealed interface Failure {
   - `-pie`, and `-Wl,-z,max-page-size=16384` for 16 KB pages
   - `scripts/check.sh` reads each finished file and fails on a missing protection (including fortified libc calls), an unaligned segment or a library outside Android
 - **Built sizes (step 2, stripped):** `libffmpeg.so` 4.95 MB (arm64-v8a) and 6.45 MB (x86_64); `libqjs.so` 1.23 MB and 1.28 MB. Per APK that is about 6.2 MB (arm64), before Python, yt-dlp and the app.
+- **Run on an emulator (2026-12-07):** Android 36 `google_apis_ps16k` x86_64 image, page size 16384, with hardware acceleration. `libffmpeg.so` started and ran the jobs yt-dlp gives it: it merged mp4 (h264 + aac) and webm (vp9 + opus) with `-c copy`, made an mp3 from aac and from opus, and cut a clip with `-c copy`. Over https it refused a certificate without a CA file and got past TLS with `SSL_CERT_FILE` set to a Mozilla bundle (the fetch then failed in the demuxer, because the trimmed build has no PNG support; so this check is partial). `libqjs.so` ran a script. Not yet done: the arm64 files on a device, a real YouTube challenge in QuickJS, and any run on a phone. The test files came from the container's full ffmpeg, as in `test-host.sh`.
 - **Repeatable:** two builds in two fresh containers, at the same folders and with the same toolchain, gave the same SHA-256 for the arm64 files. The CI image is pinned by digest; its apt packages (gcc, cmake, nasm) are not, and the CI log prints their versions.
 
 ### 3.3 `ytdlp`: yt-dlp on Chaquopy

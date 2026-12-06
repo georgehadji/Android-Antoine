@@ -169,8 +169,8 @@ for (const {name, steps} of fixture<{cases: {name: string; steps: Step[]}[]}>('f
           flow().goBack()
           break
       }
-      // let the flow act on the event, so an event that must change nothing has had its chance to
-      await new Promise(resolve => setTimeout(resolve, 20))
+      // let the flow act on the event; an event the flow must ignore gets longer, so a late change still lands before the next check
+      await new Promise(resolve => setTimeout(resolve, step.event === 'ProbeStatus' || step.event === 'Back' ? 100 : 20))
     }
     app.unmount()
   })
@@ -194,6 +194,28 @@ test('an expired link shows as refreshing until the retry finishes', async () =>
   })
   finish()
   await until(() => flow().phase.name === 'done')
+  app.unmount()
+})
+
+test('a cancelled setup that still reports a step does not bring the probing screen back', async () => {
+  let release = () => {}
+  const {flow, app} = setup({
+    // as provision.ts does: the version check ignores the signal, and a step is
+    // reported before the update fetch notices the abort and throws
+    ensureYtDlp: async (onStatus, signal) => {
+      await new Promise<void>(resolve => (release = resolve))
+      onStatus('checking for a yt-dlp update…')
+      if (signal?.aborted) throw new Error('aborted')
+      return 'yt-dlp'
+    },
+  })
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'probing')
+  flow().goBack()
+  await until(() => flow().phase.name === 'input')
+  release()
+  await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(flow().phase.name, 'input')
   app.unmount()
 })
 

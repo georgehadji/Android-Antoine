@@ -1,0 +1,798 @@
+# Antoine for Android: architecture and build plan
+
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+
+## 0. Changes from the research
+
+Two decisions in the research change here. Both make the app simpler.
+
+1. **yt-dlp reports through its Python hooks, not through printed lines.**
+   - The bridge passes `progress_hooks`, `postprocessor_hooks` and a `logger` to `YoutubeDL`.
+   - These give typed dictionaries: bytes, total, speed, eta, the file name, which post-processor is running, and the final path.
+   - So `parseDownloadLine` and the `ANTOINE|` progress template do not need porting.
+   - Each `YoutubeDL` instance has its own hooks. There is no global `sys.stdout` to share, so a probe and a download can run at the same time.
+2. **yt-dlp runs in the app process; whisper runs in a process of its own (`:stt`).**
+   - yt-dlp is pure Python. Its failures are exceptions, and its ffmpeg and QuickJS work already runs in child processes. In-process cancel is enough:
+     - a progress hook raises `DownloadCancelled`
+     - ffmpeg and QuickJS children are killed
+     - yt-dlp's `socket_timeout` stops a network call from hanging forever
+   - whisper is native code holding up to ~1 GB. A crash, or Android's low-memory killer, would take the whole app down with it, including the UI and a queued download. In its own process, only the transcription fails, and the app says why.
+   - The low-memory killer also picks the biggest process first. That is now `:stt`, not the UI.
+   - The IPC is tiny: a bound service with a `Messenger`, carrying three message types (progress, done, failed). Text results travel as files, not as messages.
+3. **Five Gradle modules instead of three** (section 2). Each tool sits behind an interface (a "port") defined in `core`, so it can be swapped without touching the rest. The youtubedl-android fallback is one example.
+4. **A production-readiness review changed these points.** Sources are in §7.8.
+   - **Android 17 (API 37) is out.** It kills a process that passes a memory limit based on the device's RAM. At targetSdk 37 it also refuses native files loaded with `System.load()` unless they are read-only. See §3.4 and §4.
+   - **`Application.onCreate` also runs in `:stt`.** The app graph and the Python warm-up now run in the main process only (§3.3).
+   - **Job files leave the cache folder**, which Android may empty at any time. The job list is now saved to disk (§3.5, §3.6).
+   - **yt-dlp ignores config files and plugin folders** (§3.3).
+   - **After an app update, the bundled yt-dlp can be newer than a downloaded one.** The newer one now wins (§3.3).
+   - **IzzyOnDroid's rule of thumb is 30 MB per APK.** The research estimated 35–45 MB. There is now a size budget (§7.5).
+   - **New §7** covers tests, diagnostics, accessibility, device coverage, releases, upkeep and a threat model. The plan grows from about 13 to about 17 weeks.
+5. **Transcription is not in the first version** (the owner's decision, 2026-12-06). v0.1.0 is the downloader only.
+   - **Out of v0.1.0:** the `stt` module and its `:stt` process, whisper.cpp, the speech models, the `lyrics` rules in `core`, the `SpeechToText`, `MediaTool` and `FileAction` ports, `ProcessRunner`, the Kotlin `Ffmpeg` class, and the Transcribe button.
+   - Their designs stay in this document, marked **deferred**. The feature can come back later as one new module plus those pieces.
+   - **ffmpeg and QuickJS-NG stay.** yt-dlp starts them itself, so v0.1.0 has no Kotlin code that starts a process.
+   - The Android 17 memory limit no longer threatens v0.1.0. It matters again when transcription returns.
+   - The plan drops from about 17 weeks to about 13. Adding transcription later costs about 3 weeks (§5, step 8).
+
+Section 5 of the research (the architecture sketch) is replaced by section 2 below. Section 6 sets the targets for speed, CPU, memory, safety and security, and says how each is met and checked.
+
+---
+
+## 1. Principles
+
+- **Functional core, imperative shell.** Every rule worth testing is a pure function over immutable data, in a module with no Android in it. Android code only moves data in and out.
+- **Unidirectional data flow.** State flows down as a `StateFlow`; user actions flow up as calls. Each screen draws one state value.
+- **Same seams as the desktop.** The desktop hands its download flow an `Engine` (`src/lib/use-download-flow.ts`). Android splits that into small ports, one per tool (§2). Tests swap in fakes.
+- **Platform first, libraries last.** The ladder for each need:
+  1. Kotlin's standard library and coroutines
+  2. Android's own APIs: DownloadManager, MediaStore, foreground services, DataStore
+  3. a new library, only when the first two can't do it
+
+  No Hilt, Room, Retrofit or OkHttp in v1.
+- **Typed errors at the edges.** Tools fail with strings. The edge turns them into a sealed `Failure` type once, and the UI only ever reads that type.
+- **Structured concurrency.** Every long job is a coroutine. Cancelling the job cancels everything under it, and `finally` blocks clean up partial files.
+
+---
+
+## 2. Modules
+
+Four Gradle modules in v0.1.0, in a new `android/` folder at the repo root, plus shared test fixtures at the repo root. A fifth, `stt`, is deferred with transcription (§0 point 5). The design is hexagonal (ports and adapters):
+- `core` defines what the app needs, as interfaces.
+- One module per tool implements them.
+- `app` wires them together.
+
+```
+fixtures/                     shared by `npm test` and Gradle tests (JSON)
+android/
+  core/    Kotlin/JVM library: rules + ports (interfaces). No Android.
+  tools/   Android library: ffmpeg and QuickJS-NG executables (deferred: ProcessRunner, Ffmpeg API)
+  ytdlp/   Android library: Chaquopy, antoine_bridge.py, YtDlp adapter, YtDlpUpdater
+  stt/     deferred, not in v0.1.0: whisper.cpp JNI, SttService (":stt" process), Models
+  app/     Android app: UI, jobs, Saver, Cookies, settings, wiring (AppGraph)
+```
+
+Dependency direction:
+- `core` depends on nothing.
+- `tools` depends on `core`.
+- `ytdlp` and `stt` depend on `core` and `tools`.
+- `app` depends on all of them.
+- No adapter depends on another adapter's internals. Kotlin `internal` hides them, and Gradle's `api`/`implementation` split keeps them off other modules' classpaths.
+
+Why five:
+- **`core`** runs its tests on the plain JVM in seconds, with no emulator. Most rules live here.
+- **`tools`** is used by both downloading (merge, mp3) and transcription (WAV, silencedetect). It is the one place that starts child processes. Every child gets the same timeouts, kill-on-cancel and stderr cap.
+- **`ytdlp`** is the only module with the Chaquopy Gradle plugin. Its Python packaging doesn't slow the other modules' builds. Switching to the youtubedl-android fallback replaces this one module.
+- **`stt`** holds the slow C++ build, which Gradle caches. It also holds the `:stt` process. A future speech engine (sherpa-onnx, a newer whisper) replaces this module.
+- **`app`** is Android glue and UI, split by package.
+
+**Ports** (in `core`, implemented by adapters):
+
+```kotlin
+interface MediaSource {                                   // ytdlp
+  suspend fun probe(url: String, auth: Auth?): Probe
+  fun download(req: DownloadRequest): Flow<DownloadEvent>
+}
+interface SpeechToText {                                  // stt
+  fun transcribe(audio: File, model: ModelId): Flow<SttEvent>   // Progress | Segments | Failed
+}
+interface MediaTool {                                     // tools
+  suspend fun toWav16k(input: File, out: File)
+  suspend fun silences(wav: File): SilenceReport
+}
+interface FileStore { suspend fun save(file: File, kind: Kind): SavedFile }   // app (MediaStore)
+interface FileAction {                                    // app; how Done-screen features plug in
+  val id: String
+  fun accepts(file: SavedFile): Boolean
+  fun run(file: SavedFile): Flow<JobEvent>
+}
+```
+
+**v0.1.0 has only `MediaSource` and `FileStore`.** `SpeechToText`, `MediaTool` and `FileAction` are deferred with transcription.
+
+`FileAction` mirrors the desktop's plugin actions (`FileAction` in `desktop/src/main/ipc.ts`):
+- Transcribe is the first one.
+- A later feature (captions, read-aloud) is a new module that implements it and registers in `AppGraph`.
+- No other code changes.
+
+```
+┌──────────────────────────────── app ────────────────────────────────┐
+│ ui/  Compose, MainViewModel (MVI)   jobs/  JobRepository, WorkService │
+│ share/  ACTION_SEND                 storage/  Saver (FileStore)      │
+│ signin/  WebView → cookies          settings/  DataStore   AppGraph  │
+└──────┬──────────────────────┬───────────────────────┬────────────────┘
+       │                      │                       │ bind (Messenger)
+┌──────▼───────┐   ┌──────────▼───────────┐   ┌───────▼──────────────────┐
+│ core         │   │ ytdlp                │   │ stt      process ":stt"  │
+│ flow/ reduce │◄──│ YtDlp : MediaSource  │   │ SttService               │
+│ ytdlp/ rules │   │ antoine_bridge.py    │   │ Whisper : SpeechToText   │
+│ clip/ lyrics/│   │ YtDlpUpdater         │   │ whisper_jni.cpp, v1.9.6  │
+│ verify/ url/ │   └──────────┬───────────┘   │ Models (DownloadManager) │
+│ ports        │◄─────────────┼───────────────└───────┬──────────────────┘
+└──────────────┘   ┌──────────▼───────────────────────▼──┐
+                   │ tools   Ffmpeg : MediaTool          │
+                   │ ProcessRunner, libffmpeg.so, libqjs │
+                   └─────────────────────────────────────┘
+```
+
+---
+
+## 3. Module designs
+
+### 3.1 `core`: the rules (pure Kotlin/JVM)
+
+**Paradigm:** functional.
+- Immutable `data class`es and `sealed interface`s.
+- Total functions: no exceptions for expected cases. A parse that can fail returns a sealed result.
+- No I/O, no coroutines, no Android.
+
+**Packages and what they port:**
+
+| Package | Ports | Main API |
+|---|---|---|
+| `flow` | `use-download-flow.ts` | `sealed interface Phase`, `sealed interface Event`, `fun reduce(state: FlowState, event: Event): FlowState` |
+| `ytdlp` | `buildChoices`, `scoreVideo`, `downloadArgs`, `cleanYtDlpError`, `isExpiredLinkError`, `BOT_CHECK_MESSAGE` | `fun buildChoices(info: VideoInfo): List<Choice>`, `fun downloadArgs(opts): List<String>`, `fun classify(message: String): Failure` |
+| `clip` | `clip.ts` | `fun parseClip(from, to, duration): ClipResult`, `fun clipLabel(clip): String` |
+| `lyrics` (deferred) | `paragraphs.ts`, `parseProgress`-free parts of `whisper.ts` | `parseSrt`, `toSrt(segments)`, `isSong`, `toLyrics`, `toParagraphs`, `parseSilence`, `parseDuration` |
+| `verify` | `release-signature.ts`, `checksumFor` | `fun verifyDetachedSignature(data, sig, keys): Boolean`, `fun checksumFor(sums, asset): String?` |
+| `url` | `isProbablyUrl`, `detectPlatform` (`platforms.ts`) | `fun firstUrl(sharedText: String): String?` |
+
+**The flow as a reducer (MVI):**
+- The TypeScript hook mixes state changes and side effects.
+- Here they split. `reduce()` is pure and only decides the next state.
+- The ViewModel runs the effects and feeds their results back as events.
+
+```kotlin
+sealed interface Phase {
+  data class Input(val warning: String? = null) : Phase
+  data class Probing(val status: String) : Phase
+  data object Picking : Phase
+  data class Downloading(val jobId: Long) : Phase   // progress lives in JobRepository
+  data class Done(val files: List<SavedFile>, val warning: String? = null) : Phase
+  data class Error(val failure: Failure) : Phase
+}
+
+sealed interface Event {
+  data class Submit(val text: String) : Event
+  data class ProbeStatus(val status: String) : Event
+  data class Probed(val info: VideoInfo) : Event
+  data class Pick(val index: Int, val clip: Clip?, val items: List<Int>?) : Event
+  data class Finished(val files: List<SavedFile>, val warning: String?) : Event
+  data class Failed(val failure: Failure) : Event
+  data object Back : Event
+}
+```
+
+- Every transition the desktop's `use-download-flow.test.ts` checks becomes a fixture: state + event → state.
+- Out-of-order events are dropped in the reducer, not in callbacks. Example: a `ProbeStatus` arriving after `Back`. The desktop guards against this with `controller.signal.aborted`.
+
+**Errors** are one sealed type, shared by downloader and transcriber:
+
+```kotlin
+sealed interface Failure {
+  data object BotCheck : Failure
+  data object ExpiredLink : Failure          // 403/410 → engine retries once without cached info
+  data class Stalled(val seconds: Int) : Failure
+  data object NoAudio : Failure
+  data object NoSpace : Failure
+  data object TimeLimit : Failure            // Android 15 foreground-service budget
+  data object Interrupted : Failure          // Android killed the app mid-job; Retry resumes from the .part file
+  data class SttCrashed(val model: ModelId, val outOfMemory: Boolean) : Failure   // :stt died; the exit reason says why
+  data class Network(val what: String) : Failure
+  data class Tool(val message: String) : Failure   // cleaned yt-dlp/ffmpeg text
+}
+```
+
+- `NoAudio` and `SttCrashed` are deferred with transcription.
+- `classify()` holds the regexes from `cleanYtDlpError`.
+- The words shown to users live in the app's `strings.xml`, not in `core`, so they can be translated.
+
+**Tests:**
+- JUnit 5 reads `fixtures/*.json`.
+- One fixture file per ported function: `choices.json`, `download-args.json`, `errors.json`, `clip.json`, `flow.json`, `signature.json`. `lyrics.json` comes with transcription.
+
+### 3.2 `tools`: ffmpeg, QuickJS-NG and child processes
+
+**Paradigm:** one guarded doorway for every child process.
+
+**In v0.1.0 this module only ships the two binaries and tells `ytdlp` where they are.** yt-dlp starts ffmpeg and QuickJS-NG itself. `ProcessRunner` and `Ffmpeg` below are deferred: Kotlin needs them only once it runs ffmpeg for transcription.
+
+**`ProcessRunner`** (~80 lines) is the only code in the app that starts a process: `suspend fun run(exe, args, onLine, limits): Int`.
+- **Arguments:** always a list, through `ProcessBuilder`. There is never a shell and never string concatenation, so a title or URL can't inject a command.
+- **Environment:** cleared to a minimal set: `PATH`, `HOME` and `TMPDIR` set to the app's cache. Nothing from the app's environment leaks into tools.
+- **Output:**
+  - stdout and stderr are read line by line on `Dispatchers.IO`.
+  - Only the last 64 KB of stderr is kept, in a ring buffer, for the error message. A chatty ffmpeg can't grow memory.
+- **Cancel:** a coroutine cancel calls `destroy()`, then `destroyForcibly()` after 2 s. Cleanup runs in `finally`.
+- **Watchdog:** a silence limit per call, as on the desktop.
+
+**`Ffmpeg : MediaTool`:**
+- `toWav16k` runs the desktop's arguments (`-map 0:a:0 -ar 16000 -ac 1 -c:a pcm_s16le`), and maps "matches no streams" to `Failure.NoAudio`.
+- `silences` runs `silencedetect` and parses its lines with `core.parseSilence`/`parseDuration`.
+
+**The binaries** are plain executables named `libffmpeg.so` and `libqjs.so` in `jniLibs`.
+- `useLegacyPackaging = true`, so Android extracts them to `nativeLibraryDir`, where they may run.
+- They are built by a separate CI workflow, `android-natives.yml`, from scripts in `android/tools/scripts/`, with NDK r28.
+- The workflow publishes them as release assets with SHA-256 sums.
+- A Gradle task downloads them and checks pinned hashes before the build. This is the same trust model as `install.ts`. No binaries go into git.
+- **ffmpeg is configured with `--disable-everything`, then only what Antoine uses is turned on:**
+  - demuxers and muxers: mp4, m4a, webm/matroska, mp3, wav, hls
+  - decoders: aac, opus, vorbis, mp3, flac, pcm; video is copied, not decoded
+  - encoder: libmp3lame
+  - filters: aresample (silencedetect returns with transcription)
+  - protocols: file, pipe, http, https, tcp, tls, hls, crypto. yt-dlp's `--download-sections` has ffmpeg fetch the ranges itself.
+  - TLS: mbedTLS (Apache-2.0)
+
+  Every decoder left out is attack surface and megabytes left out.
+- **Hardening flags** for all three native builds (ffmpeg, QuickJS-NG, whisper):
+  - `-fstack-protector-strong -D_FORTIFY_SOURCE=2`
+  - `-Wl,-z,relro,-z,now`
+  - PIE, which is the NDK default
+
+### 3.3 `ytdlp`: yt-dlp on Chaquopy
+
+**Paradigm:** an adapter that turns Python callbacks into Kotlin `Flow`s, behind the `MediaSource` port.
+
+**`antoine_bridge.py`** (~100 lines):
+
+```python
+def probe(argv, cookies) -> str               # trimmed JSON (see below); full JSON saved to a file
+def download(argv, cookies, listener, cancel)  # listener.progress(dict) / processing(name) / file(path) / warning(msg)
+```
+
+- It builds options with `yt_dlp.parse_options(argv)`, so `core.downloadArgs` stays the single source of the command line.
+- It adds `progress_hooks`, `postprocessor_hooks`, a `logger` and `socket_timeout=30`.
+- It runs `YoutubeDL(opts).download_with_info_file(...)`, or `.download([url])` when there is no cached info.
+- **`--` goes before the URL** in every argv, so a "link" starting with `-` can never be read as an option.
+
+**The Kotlin side:**
+- Kotlin wraps `download` in `callbackFlow`:
+  - The hook dictionaries become `DownloadEvent`s.
+  - Closing the flow sets `cancel`, and the next hook raises `DownloadCancelled`.
+- yt-dlp's `DownloadError` text goes to `core.classify()`.
+- `ExpiredLink` triggers one retry without `--load-info-json`, as `downloadWithRefresh` does.
+- The adapter adds these arguments, not `core`:
+  - `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so`
+  - `--ffmpeg-location <nativeLibraryDir>/libffmpeg.so`
+  - `--cache-dir <cacheDir>/yt-dlp`, so YouTube's player code and solved challenges are reused across probes instead of solved again each time
+  - `--ignore-config` and `--no-plugin-dirs`, so yt-dlp never reads a config file or loads plugin code from a folder. `parse_options` reads config files unless told not to.
+- Stall watchdog: a coroutine `withTimeout` restarts on every event, with the desktop's limits (2 min preparing, 90 s downloading, none while processing).
+
+**Speed and memory:**
+- **Warm start.** `Python.start()` plus `import yt_dlp` takes about a second. It runs on a background thread when the app starts, and again on a share intent, before the first screen needs it. A probe never pays it on the UI path.
+- **Main process only.** Android runs `Application.onCreate` in every process of the app, so it runs in `:stt` too. `Application` checks `Application.getProcessName()` and builds `AppGraph`, `JobRepository` and Python only in the main process. Otherwise `:stt` would load Python for nothing.
+- **Trimmed probe.** A YouTube info JSON is often 0.5–2 MB, most of it caption and format detail the app never shows.
+  - The bridge writes the full JSON to a file, for `--load-info-json`.
+  - It returns only what `core` reads: title, uploader, duration, thumbnail, `_type`, entry titles and durations, and per format id/ext/codecs/height/abr/tbr/sizes.
+  - The full JSON never enters Kotlin memory.
+- **Concurrency:** at most one probe and one download at a time. They share the GIL, which is fine for network-bound work. After each job the bridge drops its references and calls `gc.collect()`.
+
+**`YtDlpUpdater`** (port of `provision.ts`):
+1. At most once a day, in the background, fetch `yt-dlp`, `SHA2-256SUMS` and `SHA2-256SUMS.sig` with `HttpURLConnection`, over HTTPS only.
+2. Check the signature with `core.verify`, then check the file's SHA-256.
+3. Write it to `filesDir/yt-dlp.zip` through a temp file and an atomic rename.
+4. The new version loads at the next process start.
+   - Unlike the desktop, the probe never waits for an update: a working bundled copy is always there.
+   - **Newest wins.** After an app update, the bundled copy can be newer than an old download. At start, compare the two version strings, load the newer, and delete a download that is older than the bundled copy.
+   - **Smoke check.** A download is used only after `import yt_dlp` and `YoutubeDL({})` both succeed. If either fails, delete the download and fall back to the bundled copy.
+
+**TLS certificates:**
+- Chaquopy ships its own list of certificate authorities (certifi), because OpenSSL can't always read Android's.
+- A compromised authority forced the Chaquopy 17.2.0 release ([#1490](https://github.com/chaquo/chaquopy/issues/1490), 2026-11-25).
+- A yt-dlp update can't fix a bad list. Only an app release can, so the app needs a fast release path (§7.6).
+
+### 3.4 `stt`: whisper.cpp in its own process (deferred)
+
+**Not in v0.1.0.** This section is the design to build from when transcription returns.
+
+**Paradigm:**
+- An isolated worker process.
+- C++ only where unavoidable: a thin JNI layer with no logic in it.
+- A Kotlin facade that hides handles and threads.
+- `stt` only produces timed segments. All lyric and paragraph rules stay in `core`, in the app process.
+
+**`SttService`:**
+- `android:process=":stt"`, not exported.
+- `WorkService` binds it with `BIND_AUTO_CREATE | BIND_IMPORTANT`, so `:stt` runs at the foreground service's priority. **Verify this in the spike.** If it doesn't hold, `SttService` becomes a `mediaProcessing` foreground service itself.
+- Messages over a `Messenger`:
+  - in: `Start(wav, model, segmentsOut, threads)`
+  - out: `Progress(percent)`, `Done`, `Failed(code)`
+- Segments are written to a JSON file. Only paths cross the process boundary.
+- **Cancel:** unbinding sets the cancel flag. If whisper hasn't stopped after 5 s, `:stt` kills itself.
+- **Crashes:** if `:stt` dies mid-job (`onServiceDisconnected`), the job fails with `Failure.SttCrashed(model, outOfMemory)`.
+  - On API 30+, `ActivityManager.getHistoricalProcessExitReasons` gives the real reason the `:stt` process died.
+  - Out of memory is `REASON_LOW_MEMORY` or `REASON_MEMORY_LIMITER`. Android 17.0 and 17.1 report the limiter as `REASON_OTHER` with "MemoryLimiter" in the description.
+  - `REASON_CRASH_NATIVE` is a bug. It goes into the diagnostics report (§7.2).
+  - On API 29 the reason is unknown, so the app assumes out of memory.
+  - When memory ran out and the job used the better model, the UI offers the base model.
+
+**whisper JNI (`whisper_jni.cpp`, ~200 lines):**
+- `long init(String modelPath)` and `void free(long ctx)`.
+- `void transcribe(long ctx, String wavPath, long fromMs, long toMs, int threads, String outJson, ProgressListener l, CancelFlag c)`:
+  - The native side memory-maps the WAV.
+  - It converts 16-bit samples to float for one chunk at a time.
+  - No audio crosses JNI as a Java array, and no whole-file float copy exists.
+  - `progress_callback` calls `l.onProgress(percent)`, and `abort_callback` reads `c.isCancelled()`.
+- Language `auto`, as on desktop. VAD off at first; see §5, step 9.
+
+**Chunking bounds memory and enables thermal control:**
+- 16 kHz float audio is 64 KB a second, so an hour is 230 MB.
+- The facade feeds whisper windows of at most 10 minutes, each up to 38 MB, using `whisper_full_with_state` on one loaded model.
+- Each window ends at the silence nearest the 10-minute mark. The silences come from `MediaTool.silences`, which now runs **before** whisper, so no window cuts a word.
+- Segment times are offset by the window's start.
+- Songs are under 10 minutes, so they run as one window, exactly as on desktop.
+
+**Kotlin facade:**
+
+```kotlin
+class Whisper private constructor(private val ctx: Long) : AutoCloseable {
+  companion object { suspend fun load(model: File): Whisper }   // on Dispatchers.Default
+  suspend fun transcribe(wav: File, windows: List<LongRange>, out: File, onProgress: (Int) -> Unit)
+  override fun close()                                          // always, in finally: the model is freed after every job
+}
+```
+
+**CPU:**
+- **Threads = performance cores, at most 6.** Performance cores are those whose `cpuinfo_max_freq` is at least 70% of the fastest core's. Little cores slow the whole thread pool down. The research's S25 data showed more threads getting slower past 6.
+- **Thermal:** a `PowerManager` thermal-status listener is checked between windows.
+  - At `SEVERE`, the next window uses half the threads.
+  - At `CRITICAL`, it waits until the status falls back to `MODERATE`.
+  - Progress shows "cooling down".
+- Build: CMake via Gradle, NDK r28 (16 KB aligned), `GGML_CPU_ALL_VARIANTS=ON`, `GGML_BACKEND_DL=ON`, Release only. That gives dotprod and i8mm kernels on phones that have them. ABIs `arm64-v8a` and `x86_64`. whisper.cpp is a git submodule pinned to `v1.9.6`.
+- Debug builds set `android:memtagMode="async"`, so Arm MTE (Pixel 8 and later) catches memory bugs in the native code during testing.
+
+**Memory guard before loading a model:**
+- The better model is offered only when `ActivityManager.MemoryInfo.totalMem` ≥ 6 GB.
+- It loads only when `availMem` ≥ 1.5 GB at that moment. Otherwise the app says so and offers base.
+- **Android 17's memory limit.** Android 17 kills a process that passes a limit based on the device's RAM. It applies to every app, whatever its targetSdk.
+  - The docs don't give the limit's size.
+  - whisper.cpp reads the whole model into memory, so medium-q5_0 is the model at risk.
+  - Step 2 measures both models on an Android 17 phone and tests lower limits with `adb shell am memory-limiter`. The 6 GB rule may rise.
+- `ActivityManager.isLowRamDevice()` hides transcription altogether.
+
+**`Models`** (port of `install.ts`):
+- Android's **DownloadManager** fetches the model into `getExternalFilesDir("models")`. It resumes after network drops and shows its own notification. A 539 MB file on a phone needs both.
+- Wi-Fi only by default (`setAllowedOverMetered(false)`), with a "use mobile data" choice.
+- Free space is checked first (`StatFs` ≥ size + 10%).
+- When the download finishes, check SHA-256 (streamed, 64 KB buffer). Rename only on a match; delete on a mismatch.
+- The same pinned hashes as desktop, from one Kotlin constant.
+
+### 3.5 `app`: storage and sign-in
+
+**Transcribe (deferred)** is the first `FileAction`. It only orchestrates the ports:
+1. Copy the source `Uri` to the work folder, unless it is already the job's own work file.
+2. `MediaTool.toWav16k`.
+3. `MediaTool.silences`. One pass gives the window cuts, the `isSong` count and the pause ends.
+4. `SpeechToText.transcribe` gives segments.
+5. `core.toSrt`, then `core.isSong ? toLyrics : toParagraphs`.
+6. `FileStore.save` saves both files.
+7. In `finally`, delete the WAV, segments and copies.
+
+**Saver : FileStore:**
+- **Work folder.** Jobs write to `filesDir/work`, not to the cache folder.
+  - Android may delete cache files at any time when the device runs low on space. That would break a running download, or a `.part` file kept for resume.
+  - Only yt-dlp's own `--cache-dir` stays in the cache. Losing it costs one slower probe.
+- **Space first.** Before a download, `StatFs` on the work folder must show twice the choice's estimated size free, because a video+audio merge briefly holds both parts and the result. Otherwise the job fails at once with `Failure.NoSpace` instead of minutes later.
+- **Saving:**
+  - It inserts into `MediaStore.Downloads` (`Download/Antoine/`) or `MediaStore.Audio` (`Music/Antoine/`) with `IS_PENDING=1`.
+  - It copies with `FileChannel.transferTo`, which copies in the kernel with no Java buffers.
+  - It sets `IS_PENDING=0`, then deletes the work file.
+- **On failure:** it deletes the pending entry, so no half file shows up in the gallery.
+- **No overwrites:** MediaStore renames duplicates ("name (1).mp4"), so a user's file is never replaced.
+- **Names:** the desktop's template (title, `[id]`, height, clip label), sanitised again for MediaStore.
+- **Startup sweep:** delete work files older than 24 hours that no saved job owns, like the desktop's `sweepStaleInfoFiles`.
+
+**Sign-in (WebView → cookies):**
+- `SignInActivity` hosts a WebView that starts at `accounts.google.com`, then goes to `youtube.com`.
+- **Hardening:**
+  - Navigation is allowed only to `accounts.google.com`, `*.google.com` and `*.youtube.com`. Anything else opens in the user's browser.
+  - No `addJavascriptInterface`.
+  - `setAllowFileAccess(false)` and `setAllowContentAccess(false)`.
+  - Safe Browsing on.
+  - `FLAG_SECURE`, so the sign-in screen can't be captured or shown in the recent-apps list.
+- **The cookies file:**
+  - On close, `CookieManager.getCookie` for YouTube and Google domains is written as Netscape `cookies.txt` in `noBackupFilesDir`, with mode 0600.
+  - It is excluded from backup and device transfer (`dataExtractionRules`).
+  - It is never logged.
+- Sign-out deletes the file and clears the WebView's cookies and storage.
+- `--cookies <file>` is passed only when the file exists.
+
+### 3.6 `app/jobs`: background work
+
+**Paradigm:** a single source of truth plus an actor.
+
+**`JobRepository`** is a process-wide singleton created in `Application`.
+- It holds `StateFlow<List<Job>>`.
+- A `Job` is immutable:
+
+  ```kotlin
+  data class Job(id, kind: Download /* Transcribe later */, title, state: Queued|Running(progress)|Done(files)|Failed(Failure)|Cancelled)
+  ```
+
+- `submit()` and `cancel()` are the only writers.
+- The UI and the notification both read the flow. Nothing else holds job state.
+
+**`WorkService`** is a foreground service and the only place jobs run.
+- It consumes a `Channel<Job>` one job at a time.
+  - This is the desktop's model too.
+  - Phones throttle hard under parallel CPU and network load.
+- The foreground type is set per job with `ServiceCompat.startForeground`:
+  - `dataSync` for downloads
+  - deferred: `mediaProcessing` for transcription on API 35+, `dataSync` below
+- **Transcription jobs (deferred)** bind `SttService` in `:stt` for the job's length, and unbind when it ends. `:stt` then exits, and its memory goes back to the system.
+- **Wake locks:** a foreground service doesn't stop the CPU sleeping when the screen is off.
+  - Each job holds a `PARTIAL_WAKE_LOCK`, with a timeout of the job's watchdog limit.
+  - Downloads also hold a `WifiLock`, so Wi-Fi power saving doesn't throttle them.
+  - Both are released in `finally`, so a crash or cancel never leaves them held.
+- **Network changes:** yt-dlp's own retries (10 per request and per fragment, by default) ride out a switch from Wi-Fi to mobile data. If a job still fails with `Network`, its Retry button resumes from the `.part` file.
+- One ongoing notification shows the running job:
+  - progress, sampled to once a second (`Flow.sample`)
+  - a Cancel action
+  - queued count
+- When a job ends, a separate notification with an "Open" action (the saved file's `Uri`) appears.
+- `onTimeout` (Android 15's 6-hour budget) cancels the running job as `Failed(TimeLimit)` and calls `stopSelf()`.
+- The service stops itself when the queue is empty.
+- `submit()` starts the service with `startForegroundService` only while an Activity is visible. Since API 31, Android blocks starting a foreground service from the background, so this must happen in the UI.
+- **The queue is bounded and saved to disk.**
+  - It holds at most 50 jobs. A playlist is one job, however long, so the bound is never felt in practice.
+  - `JobRepository` writes the job list to `filesDir/jobs.json` on every state change, but not on progress ticks. It writes a temp file and renames it, so the file is never half-written.
+  - If Android kills the process, the next start reads the file:
+    - A job that was `Running` becomes `Failed(Interrupted)` with a Retry button. yt-dlp resumes from the `.part` file.
+    - Queued jobs stay queued. They start when the user opens the app, because a foreground service can't start from the background.
+  - `WorkService` returns `START_NOT_STICKY`, so Android never restarts it with no job to run.
+  - Finished and failed jobs older than 7 days are dropped from the file.
+- **Starting can fail.** `startForegroundService` can still throw `ForegroundServiceStartNotAllowedException`, for example when the app leaves the screen at that moment. The job then stays `Queued`, and the app says to open Antoine to continue.
+- **No network.** A `ConnectivityManager.NetworkCallback` tells the service when the network is gone. The job shows "waiting for network", and the stall watchdog pauses instead of failing the job.
+- **Mobile data.** A setting says what a download does on a metered network: ask when the choice is over 100 MB (the default), always allow, or Wi-Fi only.
+- **Notifications off.** Without `POST_NOTIFICATIONS` the job still runs, and the app's own screen shows progress. The app says once that no progress or "done" notice will show.
+- **Phones that kill background apps.** Some makers stop apps despite a foreground service. If the last exit reason shows the app was killed mid-job (§7.2), show a one-time tip with a button to the app's battery settings.
+
+### 3.7 `app/ui`: screens
+
+**Paradigm:** declarative Compose with MVI.
+- `MainViewModel` holds `StateFlow<FlowState>` from `core.reduce`, and turns intents into effects through the ports (`MediaSource`, `JobRepository`).
+- Tests and previews use fakes of the ports.
+- Composables are stateless functions of `(state, onEvent)`. That makes previews and Compose UI tests trivial.
+
+**Speed and memory:**
+- Progress reaches the UI sampled to 4 times a second. The UI never redraws faster than a person can read.
+- State classes are immutable `data class`es. With Compose's strong skipping (on by default since Kotlin 2.0.20), unchanged parts of the screen are not redrawn.
+- Playlists show in a `LazyColumn`, so a 1,000-item list builds only the rows on screen.
+- **Thumbnails** use a ~30-line loader:
+  - `HttpURLConnection` plus `BitmapFactory` with `inSampleSize`, decoded to the view's size.
+  - It keeps a small `LruCache` of 8 MB.
+  - There is only one thumbnail per screen, so an image library isn't needed.
+- **Startup:**
+  - A Baseline Profile, generated by a Macrobenchmark module in step 9, precompiles the startup and picking paths.
+  - `androidx.profileinstaller` is included. Without Google Play, it is what installs the Baseline Profile on the device.
+  - R8 full mode shrinks code and resources.
+  - The first frame doesn't wait for Python (see §3.3).
+
+**State that survives:** Android can kill the app while it is in the background. The user expects to come back to the same screen.
+- `SavedStateHandle` keeps the link, the phase name and the picked choice.
+- A restored `Picking` phase probes again. The yt-dlp cache makes that fast.
+- A restored `Downloading` phase reads its job from `JobRepository`, which is saved to disk (§3.6).
+- Tested with "Don't keep activities" and `adb shell am kill`.
+
+**Navigation:** Navigation Compose with type-safe routes. There are three destinations: `Main`, `Settings` and `SignIn`. Inside `Main`, the `Phase` decides what shows, as in desktop `App.tsx`. The phases are not routes, so Back is one rule: `Event.Back`.
+
+**Screens** follow the desktop's (`desktop/src/renderer/screens.tsx`):
+- **Input:** a link field, a Paste button, and recent links from history.
+- **Probing:** status text.
+- **Picking:**
+  - title, thumbnail and length
+  - choices grouped as video and audio
+  - clip from/to fields when the link is not a playlist
+  - a checklist of items when it is a playlist
+- **Progress:** reads the job from `JobRepository`.
+- **Done:** saved files with Open and Share. A Transcribe button comes with transcription. Share grants read access to the file's `Uri` explicitly (`FLAG_GRANT_READ_URI_PERMISSION` plus `ClipData`). Android 18 will stop granting it automatically.
+- **Error:** the `Failure` text, with a sign-in button on `BotCheck`.
+
+**Phone and tablet:**
+- `currentWindowAdaptiveInfo()` gives the window size class.
+- Compact width: one pane.
+- Medium or expanded: `ListDetailPaneScaffold`, with the flow on the left and the jobs list on the right.
+- The app never locks orientation.
+- Predictive back is on.
+- The app draws edge to edge, which Android enforces at targetSdk 36. Every screen pads for the system bars, the display cutout and the keyboard (`WindowInsets.safeDrawing`, `imePadding`).
+- A hardware keyboard works throughout: Tab order, Enter to submit, Esc for Back, Ctrl+V to paste. Tablets and Chromebooks need this.
+- Accessibility rules are in §7.3.
+
+**Theme:** Material 3 with dynamic colour, light and dark following the system. The desktop has its own themes (`THEMES`); match its accent colour, not its look.
+
+### 3.8 `app/share` and settings
+
+- **Share entry:**
+  - The `MainActivity` intent filter takes `ACTION_SEND` with `text/plain`.
+  - `core.url.firstUrl(text)` picks the link and dispatches `Event.Submit`.
+  - Shared text is untrusted input:
+    - Only the first 4 KB is read.
+    - Only `http` and `https` links pass. `file:`, `content:`, `intent:` and `javascript:` are refused.
+    - The link travels as data, after `--`, never as an option.
+  - A shared link skips the Input screen, like the desktop's `initialUrl`.
+  - `launchMode="singleTop"` handles a share while the app is open.
+- **Transcribe a phone file (deferred):** `ActivityResultContracts.OpenDocument` with `audio/*` and `video/*`, then `JobRepository.submit(Transcribe(uri))`.
+- **Settings:** Jetpack DataStore Preferences holds:
+  - signed in (yes/no; the cookies file is the truth)
+  - deferred: transcription model, base or better
+  - the last yt-dlp update check
+  - recent links: the 10 most recent, like `history.ts`
+  - mobile data: ask, always or Wi-Fi only (§3.6)
+  - beta updates: on or off (§7.5)
+  - a schema version number, so a later release can migrate old settings
+
+---
+
+## 4. Cross-cutting decisions
+
+| Topic | Decision |
+|---|---|
+| Language level | Kotlin 2.5, JVM target 17, coroutines 1.10+, kotlinx.serialization for `VideoInfo` and fixtures |
+| SDK levels | minSdk 29, compileSdk 37, targetSdk 36. Move to targetSdk 37 only after step 3 shows that Chaquopy's native modules load under Android 17's read-only rule for `System.load()`. No statement from Chaquopy on this was found |
+| ABIs | arm64-v8a, x86_64; per-ABI APKs |
+| Dependency injection | Manual: one `AppGraph` built in `Application`, constructor injection everywhere |
+| HTTP | `HttpURLConnection` for small files, `DownloadManager` for models; no HTTP library |
+| JSON | kotlinx.serialization (`ignoreUnknownKeys`, since yt-dlp's JSON is large) |
+| Logging | `android.util.Log` behind a `debug` flag, like `src/lib/debug.ts`. Release builds strip debug logs with R8 `-assumenosideeffects`. Never log cookies or full URLs with tokens |
+| Build speed | Gradle configuration cache and build cache. Native binaries are prebuilt and cached. Debug builds are arm64 only (`abiFilters`) |
+| Shrinking | R8 full mode and resource shrinking. Keep rules only for Chaquopy and JNI entry points |
+| Exported components | Only `MainActivity` (launcher + share). Every service, `SignInActivity` and every receiver is `exported="false"` |
+| App's own network | A network security config file with `cleartextTrafficPermitted="false"`; Android plans to deprecate the `usesCleartextTraffic` attribute. The updater, thumbnails and models use HTTPS only. A thumbnail is refused over 2 MB. Python's sockets don't go through this setting, so yt-dlp can still reach sites that are http-only |
+| Backups | Settings and history may back up. Cookies live in `noBackupFilesDir`, which is never backed up |
+| Supply chain | Gradle dependency verification (`verification-metadata.xml`, SHA-256). GitHub Actions pinned to commit SHAs. Python packages pinned with hashes. Native binaries (§3.2), models (§3.4) and yt-dlp (§3.3) all checked before use |
+| Release key | Kept in a GitHub environment that needs a reviewer to run, with an offline backup. Signed with schemes v2 + v3, so the key can rotate. The in-app updater checks that the downloaded APK's signer matches the installed app's before offering it |
+| Privacy | No analytics and no crash-reporting service. Diagnostics stay on the device until the user shares them (§7.2). History stays on the device and can be cleared |
+| Languages | English at launch. The build generates `localeConfig`, so Android's per-app language setting works once a translation lands. Counts use `plurals`. Layouts must pass the `en-XA` (long text) and `ar-XB` (right-to-left) pseudolocales |
+| Static checks | Android Lint (security checks included) and detekt fail CI. StrictMode and LeakCanary run in debug builds |
+| Strings | All user text in `strings.xml`; the desktop's sentences are the source for English |
+| Package name | Proposed `io.github.georgehadji.antoine`. **The owner must choose before the first release.** It is permanent, and developer verification registers it |
+| Versioning | `android-vX.Y.Z` tags, like `desktop-vX.Y.Z`, with `-beta.N` for pre-releases. versionCode = `(major×10000 + minor×100 + patch)×10 + ABI digit`: each per-ABI APK gets its own code, and codes only go up |
+| Licence | MIT, with an About screen listing Chaquopy, yt-dlp, QuickJS-NG and ffmpeg (LGPL, with a link to source and configure flags) |
+
+---
+
+## 5. Implementation plan
+
+Each step ends in something that runs or a test that passes. Effort is for one developer who knows Kotlin. Steps 1, 2 and 3 start together. Step 3 needs step 2's ffmpeg and QuickJS-NG builds by its second half.
+
+| # | Step | Work | Done when | Effort |
+|---|---|---|---|---|
+| 1 | **Shared fixtures** | Add `fixtures/` at the repo root. Move the cases from `clip.test.ts`, the `buildChoices`/`downloadArgs`/`cleanYtDlpError` parts of `ytdlp.test.ts`, `use-download-flow.test.ts` and `release-signature.test.ts` into JSON. The TS tests read the JSON. | `npm test` green, desktop unchanged | 2 days |
+| 2 | **Native builds** | `android/tools`: scripts plus `android-natives.yml` building `libffmpeg.so` (trimmed LGPL configure) and `libqjs.so` with NDK r28 and the hardening flags. A throwaway app runs both on a real phone and on a 16 KB-page emulator image. Record each binary's size. | On a phone, ffmpeg merges a video file and an audio file and makes an mp3; QuickJS-NG runs a script | 4 days |
+| 3 | **Python spike** | `android/ytdlp` with Chaquopy 17.2 (Python 3.13), the bundled yt-dlp zip, `antoine_bridge.py`. Probe and download a YouTube video and an mp3 through the hooks, with QuickJS-NG and our ffmpeg. Time a cold Python start, the JS challenge, and a second probe with `--cache-dir` warm. Try the WebView sign-in. Build once with targetSdk 37 to test the read-only native rule. Check that two builds give the same Python files. Record the Python part of the APK with and without each extra package. | One video and one mp3 land on a real phone. **Go/no-go** on Chaquopy, QuickJS, WebView sign-in | 1 week |
+| 4 | **`core` port** | Gradle `core` module with the ports; port `ytdlp`, `clip`, `url`, `verify`, `flow` against the fixtures, TDD style: fixture test first, then the function. | All fixture tests green on the JVM | 1 week |
+| 5 | **Adapters + jobs** | `ytdlp` (`YtDlp`, `YtDlpUpdater`, warm start, trimmed probe), `Saver`, `JobRepository`, `WorkService` with wake locks, notifications, cancel, watchdog, expired-link retry, space check, the saved job list, waiting for network, the mobile-data setting. Tests: `pytest` runs the bridge on desktop Python; a local HTTP server serves an mp4 that yt-dlp's generic extractor downloads offline; a cancelled download leaves no files. | A job runs with the screen off and saves to Downloads. Killing the app mid-download shows the job as interrupted, and Retry resumes it | 2 weeks |
+| 6 | **UI MVP** | `MainViewModel` + screens Input → Picking → Progress → Done/Error, the share entry with input checks, the notification permission prompt, history, thumbnail loader, edge-to-edge insets, saved state, the labels and touch targets from §7.3. Compose UI tests with fakes of the ports and accessibility checks on. | Share a YouTube link from the YouTube app, get an mp4 or mp3 in the gallery or music app. The screen comes back after `adb shell am kill` | 2 weeks |
+| 7 | **Playlists, clips, sign-in** | Playlist checklist (`--playlist-items`), clip fields (keyframe cuts, with a note saying so), `SignInActivity` + cookies, sign-in button on `BotCheck`. | Same download features as desktop 0.1.19 | 1 week |
+| 8 | **Transcription (deferred, not in v0.1.0)** | First the whisper spike that left step 2, about 1 week: submodule, JNI, CMake, `:stt`, timings and peak memory for base and medium-q5_0 on two real phones, memory against Android 17's limit (`adb shell am memory-limiter`), `BIND_IMPORTANT` with the screen off. Also `ProcessRunner`, `Ffmpeg`, and the `lyrics` rules with their fixtures. Then: `stt`: `SttService`, windowed transcription, thread choice, thermal backoff, memory guard, `Models` via DownloadManager with hash check. The Transcribe `FileAction`, and Transcribe for picked files. Tests: killing `:stt` mid-job fails the job cleanly with the app alive; a 2-hour file stays within the memory target. | A song gives the same `.txt` lyrics as the desktop for the same file and model | about 3 weeks, not in the total |
+| 9 | **Tablet, polish, performance** | `ListDetailPaneScaffold`, jobs list pane, About/licences, first-launch fair-use note, string pass, pseudolocale check, hardware keyboard, the diagnostics report (§7.2), a TalkBack pass and a 200% font pass. Baseline Profile + Macrobenchmark. Perfetto trace of a download. | §6 targets met on a mid-range phone; looks right on a phone, a foldable and a tablet emulator | 2 weeks |
+| 10 | **Release pipeline + security pass** | `release-android.yml`: tests, Lint, detekt, dependency verification, the size budget, a build-twice comparison, per-ABI APKs signed in a protected environment, the release assets from §7.5. The in-app updater (§7.5). The nightly device matrix and canary (§7.1). `SECURITY.md`, issue template, store metadata. Manifest export review and a MobSF static scan. Register package and key for developer verification. | `android-v0.1.0-beta.1` published as a pre-release and installable through Obtainium; two CI builds give the same APK; scan has no high findings | 2 weeks |
+| 11 | **Beta** | Run the release checklist (§7.1) on two real phones. Give the beta to a few testers for at least a week. Fix what they find, and ship `beta.2` if needed. Then tag the stable release and send the IzzyOnDroid request. | `android-v0.1.0` published; no open crash or data-loss bug | 1.5 weeks |
+| — | **Later** | F-Droid; translations; frame-accurate clips with Media3 Transformer; PO tokens if the default clients fail; optional Node runtime; targetSdk 37 if step 3 could not prove it. | as needed | — |
+
+**Total: about 13 weeks** for one developer, for the downloader alone. Steps 1–3 run side by side in the first two weeks.
+- The research said 8–10 weeks. The first version of this plan said 13 with transcription, because it counted the shared fixtures, tests, performance and security work.
+- The production review added about 4: saved state and jobs, accessibility, diagnostics, reproducible releases with an updater, and a beta.
+- Dropping transcription removes about 4: step 8, the whisper half of step 2, and the lyrics rules and fixtures.
+- Adding transcription later costs about 3 weeks (step 8).
+
+### Order and gates
+
+1. **Week 1–2:** steps 1, 2 and 3 in parallel.
+   - Gate: the step-3 go/no-go.
+   - If Chaquopy fails, switch to youtubedl-android 0.18.1, which makes the app GPL-3.0. Only the `ytdlp` module changes; the rest of the plan stays.
+   - Second gate: the measured sizes. If the arm64 APK can't get near 30 MB, decide then between asking IzzyOnDroid for an exception and GitHub-only releases (§7.5).
+2. **Week 3–5:** steps 4 and 5. `core` comes first; the adapters use it.
+3. **Week 6–8:** steps 6 and 7. The downloader is usable by the end, so ship a private test APK then.
+4. **Week 9–12:** steps 9 and 10, ending in the first public beta.
+5. **Week 12–13:** step 11, the beta, then the stable release.
+
+### Definition of done for v0.1.0
+
+- Share or paste a link from YouTube, X, Instagram or Threads. Pick a resolution or mp3. The file lands in Downloads or Music.
+- A playlist (all or picked items) and a clip both work.
+- YouTube sign-in through the app gets past the bot check where the desktop's Firefox sign-in does.
+- Transcription is not part of v0.1.0 (§0 point 5).
+- Works in portrait and landscape on phones and tablets, light and dark.
+- yt-dlp updates itself, with its signature checked. The app tells the user when a new APK exists.
+- All `core` fixture tests and the instrumented download test pass in CI.
+- Killing the app at any point loses no saved file and no job. The user comes back to the same screen.
+- The whole flow works with TalkBack, at 200% font size and with a hardware keyboard.
+- Installing over the last beta keeps settings, history and the sign-in.
+- A crash can be reported from inside the app, with nothing sent unless the user sends it.
+- The release is reproducible, signed with the registered key, and inside the size budget or covered by an agreed exception.
+
+---
+
+## 6. Quality targets
+
+Each quality has a target, the design choices that meet it, and the check that proves it.
+
+- Numbers marked *est.* are starting targets. The spikes (steps 2 and 3) replace them with measured ones.
+- Targets and checks that name whisper, `:stt`, speech models or transcription are **deferred** with the feature. They apply again when it returns.
+- "Mid-range phone" means a 2023 or newer phone with 6 GB RAM and a Snapdragon 7-series or similar. Write down which one in step 2.
+
+| Quality | Target | How the design meets it | How it is checked |
+|---|---|---|---|
+| **Modularity** | Swapping a tool touches one module. A new file feature touches no existing module. | Ports in `core`, one adapter module per tool (§2). `FileAction` for features. `internal` and `implementation` hide adapter internals. Manual wiring in one place (`AppGraph`). | The compiler enforces it: adapters can't see each other. Step 3's go/no-go tests it for real: the youtubedl-android fallback must fit inside `ytdlp`. |
+| **Scalability** | A 1,000-item playlist and a 2-hour recording work, with memory that doesn't grow with length. 50 queued jobs. | Flat-playlist probe and `LazyColumn`. Trimmed probe JSON. Windowed transcription. Bounded queue. Bounded stderr. Streaming copies and hashes. | An instrumented test with a 1,000-entry playlist fixture. The 2-hour transcription test in step 8. |
+| **Speed** | Cold start to the input screen ≤ 800 ms (*est.*). Share → choices ≤ 5 s on Wi-Fi once the yt-dlp cache is warm (*est.*). Base transcription ≤ 0.5× real time on a 2023+ flagship. | Baseline Profile and R8. Python warmed off the UI path. `--cache-dir` reuse. The probe never waits for an update. Cached info JSON reused for the download. dotprod/i8mm kernels. | Macrobenchmark startup test. Timings logged in the spikes and in step 9. |
+| **CPU** | No work when nothing is running. The UI stays smooth during transcription. Throttling is never made worse. | Event-driven flows with no polling. UI progress at most 4 times a second, notifications once. whisper threads = performance cores, at most 6, on `Dispatchers.Default` off the UI thread. Thermal backoff between windows. One job at a time. | Perfetto trace in step 9: no main-thread work over 16 ms during a transcription, and no CPU use when idle. |
+| **Memory** | App process ≤ 250 MB during a download (*est.*). `:stt` ≤ 600 MB with base and ≤ 1.3 GB with medium-q5_0 (*est.*), whatever the audio length. No leaks. | No whole-file buffers anywhere: mmap and window the audio, kernel copies, streamed hashes. The model is freed after every job and `:stt` exits. The full info JSON stays on disk. The thumbnail cache is capped at 8 MB. Memory guard before the better model loads. | `dumpsys meminfo` in instrumented tests. LeakCanary in debug. The 2-hour test. |
+| **Safety (data and stability)** | No half file is ever visible. No user file is ever overwritten. A crash in whisper never takes the app down. A full disk fails at once, not after 10 minutes. | `IS_PENDING` and atomic renames. MediaStore renaming. Cleanup in `finally`; `.part` kept for resume on a stall, removed on a cancel (the desktop's rule). `:stt` isolation. Space checks. Wake locks always released. One sealed `Failure` type, so every failure has a message. | Tests for cancel (no files left), killing `:stt` mid-job, a full disk on the emulator, and the 6-hour `onTimeout` path. |
+| **Security** | Nothing runs that hasn't been checked. No secrets leave the app's private storage. No input can become a command. | yt-dlp signature, pinned hashes for models and binaries, dependency verification, pinned Actions. A protected release key, with a signer check before an update. Argument lists, no shell. `--` before URLs. Share input limited to 4 KB of http(s). Cookies at 0600 in `noBackupFilesDir`, never logged. A locked-down WebView. Only one exported activity. A trimmed ffmpeg. Hardening flags, and MTE in debug. No analytics. | Lint security checks and detekt in CI. Manifest review and a MobSF scan before each release. A test that a `-`-leading "URL" and a `file:` share are refused. |
+| **Reliability** | Killing the app loses no saved file and no job. A job survives the screen turning off, Doze and a network switch. An update never loses data. | Saved job list and saved screen state. Work files outside the cache. Wake locks, network waiting, yt-dlp retries. `START_NOT_STICKY`. Exit reasons read at start. | The release checklist and the upgrade test (§7.1). The nightly device matrix. |
+| **Accessibility** | The whole flow works with TalkBack, at 200% font size, and with a keyboard alone. | The rules in §7.3. Stateless composables make labels and focus order easy to test. | Compose accessibility checks in CI. A TalkBack and font-size pass before each release. |
+| **Operability** | A user's crash can be diagnosed without telemetry. A fix reaches users within days. Anyone can rebuild the released APK. | Local diagnostics report (§7.2). Beta channel and in-app updater. Reproducible builds, with mapping files and symbols kept per release (§7.5). | Two CI builds compared on every release. A decoded stack trace from a test crash in step 9. |
+
+### What was weighed and left out
+
+- **Hilt, Room, Retrofit, OkHttp, Coil.** Each solves a problem this app doesn't have at this size. Manual wiring, DataStore, `HttpURLConnection`, DownloadManager and a 30-line thumbnail loader cover it. Each can come in later behind the same ports.
+- **A separate process for yt-dlp.** Python failures are exceptions, and its native work already runs in child processes. Only whisper earns isolation.
+- **Parallel jobs.** Phones throttle. Two jobs at once finish later than one after the other, and use twice the memory.
+- **Encrypting the cookies file.** Android already encrypts app storage per user, and the file is private to the app. Jetpack Security's `EncryptedFile` is deprecated, and a key held in the same app adds no real protection here.
+- **A GPU for whisper.** The research found Vulkan and OpenCL crashes on Adreno. Revisit when whisper.cpp fixes them; it would only change `stt`.
+- **A crash-reporting library or service (ACRA, Sentry, Crashlytics).** Android's own exit-reason API plus one crash handler gives the same report with no dependency and no data leaving the phone (§7.2).
+- **A remote kill switch or remote settings.** They need a server, or a file the app trusts blindly. The signed yt-dlp update and a fast app release cover the same need.
+- **Screenshot tests.** The app has six screens. The manual pass on a phone, a foldable and a tablet in step 9 is cheaper than keeping golden images current.
+- **WorkManager.** One foreground service runs both kinds of job. The saved job list gives the restart behaviour this app needs.
+
+---
+
+## 7. Production readiness
+
+This section covers what turns a working app into one that can be shipped, supported and updated. Each item is the smallest thing that does the job. Items about `:stt`, whisper and speech models are deferred with transcription.
+
+### 7.1 Tests
+
+| Layer | What runs | When |
+|---|---|---|
+| `core` | JUnit over the shared fixtures | every push; takes seconds |
+| Python bridge | `pytest` on desktop Python: `antoine_bridge.py` against a local HTTP server, covering the hooks, cancel and the trimmed probe | every push |
+| Adapters | Instrumented tests on one Gradle Managed Device (API 36): the offline download, `Saver`, cancel | every pull request |
+| UI | Compose tests with fake ports, with `enableAccessibilityChecks()` from `ui-test-junit4-accessibility` | every pull request |
+| Device matrix | The instrumented suite on API 29, 33, 35, 36 and 37, on one 16 KB-page image and on one tablet profile | nightly |
+| Canary | A real probe of one public video per supported site | nightly |
+| Upgrade | Install the last release. Add history and a sign-in. Install the new build. Everything must survive | each release |
+| Hands-on | The checklist below, on two real phones | each release |
+
+- The bridge is plain Python, so most of its bugs show up on a desktop in seconds, with no emulator.
+- The canary is a warning, not a gate. CI addresses often get the bot check. Three failures in a row open an issue.
+
+**Release checklist** (by hand, about an hour):
+1. Download for 30 minutes with the screen off and Doze forced: `adb shell dumpsys deviceidle force-idle`. Whether a foreground service keeps its network in Doze was not verified; this test settles it.
+2. Repeat on a phone whose maker is known to stop background apps, with battery saver on.
+3. Turn airplane mode on and off mid-download. Switch from Wi-Fi to mobile data.
+4. Fill the storage. Expect `NoSpace` at once.
+5. Rotate, split the screen and fold the phone in every phase.
+6. Share a link from the YouTube app while a job runs.
+7. Go through the whole flow with TalkBack, then at 200% font size.
+8. Run `adb shell am kill` during Picking and during a download. Expect the same screen back.
+9. Run `adb shell monkey` for 10 minutes. Expect no crash.
+
+### 7.2 Diagnostics without telemetry
+
+Nothing is sent anywhere unless the user sends it.
+
+- **Why the app died.** At start, the main process reads `ActivityManager.getHistoricalProcessExitReasons` (API 30+) for both processes.
+  - It gives the reason: Java crash, native crash, ANR, low memory, the Android 17 memory limiter, or killed by the user.
+  - It gives the ANR trace, and on API 31+ the native crash dump (`getTraceInputStream`).
+- **Java stack traces.** The exit reason carries no Java stack. One `Thread.setDefaultUncaughtExceptionHandler` writes the trace to `filesDir/crash.txt`, then hands over to the default handler. This also covers API 29.
+- **Log.** The last 500 log lines stay in memory and are written to a file on a crash.
+  - Links are cut down to the site name.
+  - Titles, cookies and tokens never enter the log.
+- **What the user sees.** After a crash, ANR or memory kill, the next start shows "Antoine stopped unexpectedly" with a **Share report** button. Settings has "Report a problem", which builds the same report at any time.
+- **The report** is one text file:
+  - app version and versionCode, yt-dlp version, Android version, device model, ABI
+  - the exit reason and the trace
+  - the log
+  - yt-dlp's Python traceback, when the failure was a `Failure.Tool`
+- **Decoding.** Each release keeps R8's `mapping.txt` and the unstripped native libraries as release assets.
+
+### 7.3 Accessibility and input
+
+- Every icon button has a content description. The thumbnail is decorative and has none.
+- Touch targets are at least 48 dp.
+- At 200% font size nothing is cut off. Choice rows wrap; they don't shrink.
+- Progress bars carry their value for screen readers. A change of state ("Downloading", "Done", an error) is announced once. Progress ticks are not announced.
+- Colour is never the only signal. An error has an icon and words.
+- Every action can be reached and run with a keyboard or switch access, in a sensible order.
+- An error message says what happened and what to do next.
+
+### 7.4 Devices and Android versions
+
+- **Supported:** Android 10 to 17, on arm64-v8a and x86_64. Phones with a 32-bit-only system are not supported. Say so in the README and in each release's notes.
+- **Manifest:** `android.hardware.touchscreen` is marked `required="false"`, so Chromebooks and desktop windows are not shut out. No other hardware feature is required.
+- **Large screens:** the app is resizable and works in split screen and desktop windows. At targetSdk 37, Android ignores orientation and size limits on screens 600 dp and wider anyway.
+- **16 KB pages:** all native code is built with NDK r28 and runs in CI on a 16 KB image.
+- **Low-RAM devices** hide transcription (§3.4).
+- **Each new Android release:** read both of its "behaviour changes" pages. Raise compileSdk within a month. Raise targetSdk within six months, once the device matrix passes.
+
+### 7.5 Releases
+
+- **Size budget.**
+  - IzzyOnDroid's rule of thumb is 30 MB per APK, with exceptions for some larger apps ([inclusion policy](https://izzyondroid.org/docs/general/AppInclusionPolicy/)). YTDLnis is listed there at 66.7 MiB, so exceptions are real.
+  - The budget is 30 MB for the arm64 APK. CI prints each APK's size and fails when one passes the budget.
+  - Levers, in order: the trimmed ffmpeg; dropping yt-dlp extras the app doesn't need (`brotli`, `mutagen`, `pycryptodomex` are all optional to yt-dlp; check which sites need them); stripping tests and unused modules from Python's standard library, if Chaquopy allows it.
+  - If the spikes show 30 MB is out of reach, set the budget to the measured size plus 10%, and ask IzzyOnDroid for an exception.
+- **Channels:** beta, then stable.
+  - A beta is a GitHub pre-release tagged `android-vX.Y.Z-beta.N`.
+  - The updater offers betas only to users who turn that on.
+  - Every stable release is a beta first, for at least 3 days.
+- **In-app updater:**
+  - It reads the GitHub releases API at most once a day.
+  - DownloadManager fetches the APK for the device's ABI.
+  - Before offering it, the app checks three things: the SHA-256 from the release's sums file, that the signer is the installed app's signer, and that the versionCode is higher.
+  - It installs through a `PackageInstaller` session. The first time, the user must allow "install unknown apps". On Android 12+, an app that updates itself and declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION` needs no system dialog after that ([SessionParams](https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.SessionParams)). The app still asks before each update.
+  - If another installer manages the app (Obtainium, an F-Droid client), the updater only says a new version exists. `getInstallSourceInfo` tells which.
+- **Reproducible builds from the first release.**
+  - JDK, Gradle, the Android Gradle plugin, NDK and build-tools are pinned. Native builds take no timestamps.
+  - CI builds twice from clean checkouts and compares the unsigned APKs.
+  - IzzyOnDroid marks reproducible apps, and F-Droid needs it to publish our own signature. Keeping it from day one is cheaper than adding it later.
+  - **Unverified:** whether Chaquopy's compiled Python files come out the same on every build. Step 3 checks.
+- **Release assets:** the per-ABI APKs, `SHA256SUMS`, `mapping.txt`, native symbols, a CycloneDX list of dependencies, and the changelog.
+- **Store metadata** lives in `fastlane/metadata/android/en-US/`: title, descriptions, screenshots and `changelogs/<versionCode>.txt`. F-Droid and IzzyOnDroid read that layout.
+- **Signature check in CI:** `apksigner verify --print-certs` must print the pinned certificate hash.
+- **No rollback.** Android refuses to install an older version over a newer one, so a bad release is fixed by a new release. Site breakages don't need one: the yt-dlp update handles them.
+- **Developer verification:** register the package name and the key before the first public beta, not after.
+
+### 7.6 Upkeep
+
+- **Dependency bot** (Renovate or Dependabot), weekly: Gradle dependencies, GitHub Actions hashes, pinned Python packages, the whisper.cpp submodule.
+- **Release within a week** when any of these ships a security fix: Chaquopy (Python, OpenSSL, the certificate list), ffmpeg, QuickJS-NG, whisper.cpp. The native binaries are rebuilt by `android-natives.yml`.
+- The bundled yt-dlp is raised to the latest at every release.
+- **`SECURITY.md`** says how to report a vulnerability in private.
+- **The issue template** asks for the diagnostics report.
+- **Privacy note** in the README and the About screen. It names everything the app connects to:
+  - the sites the user downloads from
+  - GitHub, for yt-dlp and app updates
+  - Hugging Face, for speech models, once transcription returns
+  - Google, only when the user signs in
+
+  Nothing else, and nothing is collected.
+
+### 7.7 Threat model
+
+| Threat | Where it enters | Defence |
+|---|---|---|
+| A hostile link or shared text | Share intent, paste | 4 KB cap, http(s) only, `--` before the URL, argument lists with no shell |
+| Hostile site content | yt-dlp's JSON, the JS challenge, thumbnails | QuickJS-NG runs as a child process with a minimal environment. The probe is trimmed before Kotlin sees it. Thumbnails are HTTPS only and capped at 2 MB. No config files, no plugin folders |
+| A hostile media file | ffmpeg | A child process with only the decoders Antoine uses, under a watchdog. whisper only ever reads a WAV that our ffmpeg wrote |
+| A network attacker | Updates, models, downloads | HTTPS for the app's own calls. A signature or pinned hash on everything that runs. Certificate transparency comes by default at targetSdk 37 |
+| Other apps on the phone | Intents, exported components, screen capture | One exported activity. Explicit, immutable `PendingIntent`s. `FLAG_SECURE` on the sign-in screen. Cookies in private storage |
+| A compromised dependency or CI | Gradle, pip, Actions, the release job | Verification metadata, pinned hashes, a protected signing environment, reproducible builds |
+| A lost phone or a backup | The cookies file | Not backed up. Sign-out wipes it |
+
+**Accepted risk:** ffmpeg, QuickJS-NG and Python run under the app's own user. A working exploit in one of them could read the cookies file. Android's isolated processes can't run executables, so there is no cheap fix. The trimmed ffmpeg, the hardening flags and fast security releases keep the risk small.
+
+### 7.8 What the review checked
+
+All fetched on 2026-12-06.
+
+- **Android 17 is released; Android 18 is in preview.** The memory limiter, `REASON_MEMORY_LIMITER`, the `usesCleartextTraffic` plan and the Android 18 change to URI grants are in [behaviour changes: all apps](https://developer.android.com/about/versions/17/behavior-changes-all). The read-only rule for `System.load()`, certificate transparency by default and the large-screen change are in [behaviour changes: apps targeting 17](https://developer.android.com/about/versions/17/behavior-changes-17).
+- **Not found:** the size of the Android 17 memory limit, and any Chaquopy statement on targetSdk 37.
+- **Exit reasons:** [ApplicationExitInfo](https://developer.android.com/reference/android/app/ApplicationExitInfo). Native crash dumps come with API 31.
+- **Accessibility checks in Compose tests:** [Compose accessibility testing](https://developer.android.com/develop/ui/compose/accessibility/testing).
+- **Chaquopy's certificate list:** [chaquopy #1490](https://github.com/chaquo/chaquopy/issues/1490).
+- **yt-dlp's `--ignore-config` and `--no-plugin-dirs`:** the option list in the [README](https://github.com/yt-dlp/yt-dlp).
+- **From general knowledge, not re-checked:** that Android may empty the cache folder, that `profileinstaller` installs Baseline Profiles outside Play, the fastlane metadata layout, and unique versionCodes per ABI.

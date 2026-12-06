@@ -287,6 +287,8 @@ Plan:
 
 ## 5. Architecture sketch
 
+Superseded by [ANDROID-PLAN.md](ANDROID-PLAN.md). The plan keeps yt-dlp in the app process and isolates only whisper, in a `:stt` process. It also reads yt-dlp's Python hooks rather than its printed lines.
+
 ```
 ┌────────────────────── app process ──────────────────────┐
 │ MainActivity (Compose)                                   │

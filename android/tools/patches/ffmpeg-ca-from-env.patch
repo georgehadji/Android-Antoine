@@ -1,0 +1,33 @@
+The one local change to ffmpeg: with no ca_file option, mbedTLS reads the trusted
+certificates from the file SSL_CERT_FILE names, as Python and curl do. Why: yt-dlp
+passes no -ca_file to ffmpeg, and ffmpeg's HLS demuxer does not pass ca_file on to
+its segment requests, so https playlists cannot work any other way. The app sets
+SSL_CERT_FILE to the certificate list it already ships.
+Applied by scripts/build-ffmpeg.sh; test-host.sh checks it.
+
+--- a/libavformat/tls_mbedtls.c
++++ b/libavformat/tls_mbedtls.c
+@@ -549,13 +549,16 @@
+          */
+     }
+
+-    // load trusted CA
+-    if (shr->ca_file) {
+-        if ((ret = mbedtls_x509_crt_parse_file(&tls_ctx->ca_cert, shr->ca_file)) != 0) {
+-            av_log(h, AV_LOG_ERROR, "mbedtls_x509_crt_parse_file for CA cert returned %d\n", ret);
+-            goto fail;
+-        }
+-    }
++    // load trusted CA (Antoine: or the file SSL_CERT_FILE names, see android/tools/patches)
++    {
++        const char *ca_file = shr->ca_file ? shr->ca_file : getenv("SSL_CERT_FILE");
++        if (ca_file) {
++            if ((ret = mbedtls_x509_crt_parse_file(&tls_ctx->ca_cert, ca_file)) != 0) {
++                av_log(h, AV_LOG_ERROR, "mbedtls_x509_crt_parse_file for CA cert returned %d\n", ret);
++                goto fail;
++            }
++        }
++    }
+
+     // load own certificate
+     if (shr->cert_file) {

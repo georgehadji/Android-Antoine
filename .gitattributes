@@ -1,3 +1,5 @@
 *.sh text eol=lf
 # signed bytes: any line-ending conversion breaks the signature
 fixtures/signature/* -text
+# a patch must keep its line endings to apply on Linux
+android/tools/patches/*.patch text eol=lf

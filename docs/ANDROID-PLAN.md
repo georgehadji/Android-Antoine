@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done except the run on a phone; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -236,18 +236,25 @@ sealed interface Failure {
 - The workflow publishes them as release assets with SHA-256 sums.
 - A Gradle task downloads them and checks pinned hashes before the build. This is the same trust model as `install.ts`. No binaries go into git.
 - **ffmpeg is configured with `--disable-everything`, then only what Antoine uses is turned on:**
-  - demuxers and muxers: mp4, m4a, webm/matroska, mp3, wav, hls
-  - decoders: aac, opus, vorbis, mp3, flac, pcm; video is copied, not decoded
-  - encoder: libmp3lame
-  - filters: aresample (silencedetect returns with transcription)
+  - demuxers: mov (mp4, m4a), matroska (webm), mp3, wav, aac, flac, ogg, hls, mpegts
+  - muxers: mp4, ipod (m4a), matroska, webm, mp3, wav
+  - audio decoders: aac, opus, vorbis, mp3, flac, pcm
+  - **video decoders: h264, hevc, vp9.** Video is copied, never re-encoded, but step 2 showed that ffmpeg needs a decoder to read a stream's size and pixel format while probing. Without h264 it refuses an HLS stream (MPEG-TS has no size header); without vp9 it refuses to put vp9 into an mp4. AV1 has no decoder: its size is in the stream header. These three add about 1.2 MB.
+  - encoder: libmp3lame (and pcm for wav)
+  - filters: aresample, aformat, anull and the buffer pair (silencedetect returns with transcription)
   - protocols: file, pipe, http, https, tcp, tls, hls, crypto. yt-dlp's `--download-sections` has ffmpeg fetch the ranges itself.
-  - TLS: mbedTLS (Apache-2.0)
+  - TLS: mbedTLS 3.6 (Apache-2.0), so ffmpeg is built `--enable-version3` (LGPL v3, no GPL part)
+  - The list is `android/tools/scripts/ffmpeg-components.sh`. A host test checks that nothing else is in the build.
 
   Every decoder left out is attack surface and megabytes left out.
+- **ffmpeg's TLS needs a certificate list, and gets it from one local patch.** ffmpeg checks certificates by default and has no list of its own. yt-dlp passes it no `-ca_file`, and ffmpeg's HLS demuxer does not pass `-ca_file` on to its segment requests (tested). So https from ffmpeg fails on Android unless something is changed. The build applies `android/tools/patches/ffmpeg-ca-from-env.patch` (about ten lines): with no `ca_file`, mbedTLS reads the file named by `SSL_CERT_FILE`. The app sets `SSL_CERT_FILE` to Chaquopy's certifi file, which is also what Python's `ssl` honours. Certificate checking stays on; a missing file means a refused connection.
 - **Hardening flags** for all three native builds (ffmpeg, QuickJS-NG, whisper):
   - `-fstack-protector-strong -D_FORTIFY_SOURCE=2`
-  - `-Wl,-z,relro,-z,now`
-  - PIE, which is the NDK default
+  - `-Wl,-z,relro,-z,now,-z,noexecstack`
+  - `-pie`, and `-Wl,-z,max-page-size=16384` for 16 KB pages
+  - `scripts/check.sh` reads each finished file and fails on a missing protection, an unaligned segment or a library outside Android
+- **Built sizes (step 2, stripped):** `libffmpeg.so` 4.95 MB (arm64-v8a) and 6.45 MB (x86_64); `libqjs.so` 1.23 MB and 1.28 MB. Per APK that is about 6.2 MB (arm64), before Python, yt-dlp and the app.
+- **Repeatable:** two builds in two fresh containers, at the same folders, gave the same SHA-256 for the arm64 files.
 
 ### 3.3 `ytdlp`: yt-dlp on Chaquopy
 
@@ -300,6 +307,7 @@ def download(argv, cookies, listener, cancel)  # listener.progress(dict) / proce
 - Chaquopy ships its own list of certificate authorities (certifi), because OpenSSL can't always read Android's.
 - A compromised authority forced the Chaquopy 17.2.0 release ([#1490](https://github.com/chaquo/chaquopy/issues/1490), 2026-11-25).
 - A yt-dlp update can't fix a bad list. Only an app release can, so the app needs a fast release path (§7.6).
+- **ffmpeg uses the same list.** The adapter sets `SSL_CERT_FILE` to certifi's file for the whole process; Python's `ssl` and the patched ffmpeg (§3.2) both read it. Child processes inherit the variable.
 
 ### 3.4 `stt`: whisper.cpp in its own process (deferred)
 

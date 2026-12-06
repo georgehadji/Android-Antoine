@@ -24,6 +24,8 @@ A rule that changes on one side must change here, so the other side fails until 
 | `errors.json` | `cleanYtDlpError`, `isBotCheck`, `isExpiredLinkError` | `stderr` from yt-dlp, the cleaned `message`, and `failure`: `BotCheck`, `ExpiredLink` or `Tool`. |
 | `flow.json` | the download flow (`use-download-flow.ts`, `reduce()` on Android) | a list of `steps`. See below. |
 | `signature.json` | `verifyDetachedSignature` | a change to the real pair in `signature/`, and `valid`. |
+| `urls.json` | `isProbablyUrl`, `detectPlatform` | `isProbablyUrl`: an `input` and whether it is `ok`. `detectPlatform`: a `url`, the platform `key` (`generic`: a site we don't know, named by its `host`; `unknown`: not a link). The labels are English and stay in the TypeScript code. |
+| `checksums.json` | `checksumFor` | a `SHA2-256SUMS` text (`sums`), an `asset`, and the `hash` it gets (`null`: none). |
 
 ## `flow.json` steps
 

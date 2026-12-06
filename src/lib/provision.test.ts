@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {fixture} from './fixture-for-test.js'
 import {checksumFor, downloadStatus, isOutdated, outOfAsar, predatesJsRuntimes, withFetchLimit} from './provision.js'
 
 test('an offline fetch of yt-dlp says to check the connection, and a cancel stays a cancel', async () => {
@@ -45,13 +46,12 @@ test('downloadStatus reports whole percent, caps at 100, and says nothing withou
   assert.equal(downloadStatus('getting yt-dlp', 500, NaN), undefined)
 })
 
-test('checksumFor picks the exact asset line and rejects anything else', () => {
-  const sums = `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  yt-dlp_linux_aarch64\nBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB *yt-dlp_linux\n`
-  assert.equal(checksumFor(sums, 'yt-dlp_linux'), 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
-  assert.equal(checksumFor(sums, 'yt-dlp_linux_aarch64'), 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
-  assert.equal(checksumFor(sums, 'yt-dlp.exe'), undefined)
-  assert.equal(checksumFor('nothex  yt-dlp.exe', 'yt-dlp.exe'), undefined)
-})
+// the cases are shared with the Android app's tests (fixtures/checksums.json)
+for (const c of fixture<{cases: {name: string; sums: string; asset: string; hash: string | null}[]}>('checksums.json').cases) {
+  test(`checksumFor: ${c.name}`, () => {
+    assert.equal(checksumFor(c.sums, c.asset), c.hash ?? undefined)
+  })
+}
 
 test('isOutdated compares the release date, and never overrides a version it cannot read', () => {
   const now = Date.UTC(2026, 10, 6)

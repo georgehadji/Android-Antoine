@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done except the run on a phone; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done except the run on a phone. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike) needs a phone and has not started; nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -150,12 +150,12 @@ interface FileAction {                                    // app; how Done-scree
 
 | Package | Ports | Main API |
 |---|---|---|
-| `flow` | `use-download-flow.ts` | `sealed interface Phase`, `sealed interface Event`, `fun reduce(state: FlowState, event: Event): FlowState` |
+| `flow` | `use-download-flow.ts` | `sealed interface Phase`, `sealed interface Event`, `fun reduce(state: FlowState, event: Event): Transition` (the new state and the `Effect`s to run) |
 | `ytdlp` | `buildChoices`, `scoreVideo`, `downloadArgs`, `cleanYtDlpError`, `isExpiredLinkError`, `BOT_CHECK_MESSAGE` | `fun buildChoices(info: VideoInfo): List<Choice>`, `fun downloadArgs(opts): List<String>`, `fun classify(message: String): Failure` |
 | `clip` | `clip.ts` | `fun parseClip(from, to, duration): ClipResult`, `fun clipLabel(clip): String` |
 | `lyrics` (deferred) | `paragraphs.ts`, `parseProgress`-free parts of `whisper.ts` | `parseSrt`, `toSrt(segments)`, `isSong`, `toLyrics`, `toParagraphs`, `parseSilence`, `parseDuration` |
 | `verify` | `release-signature.ts`, `checksumFor` | `fun verifyDetachedSignature(data, sig, keys): Boolean`, `fun checksumFor(sums, asset): String?` |
-| `url` | `isProbablyUrl`, `detectPlatform` (`platforms.ts`) | `fun firstUrl(sharedText: String): String?` |
+| `url` | `isProbablyUrl`, `detectPlatform` (`platforms.ts`) | `fun firstUrl(sharedText: String): String?` (Android only: reads at most 4 KB, http and https only) |
 
 **The flow as a reducer (MVI):**
 - The TypeScript hook mixes state changes and side effects.
@@ -184,7 +184,12 @@ sealed interface Event {
 ```
 
 - Every transition the desktop's `use-download-flow.test.ts` checks becomes a fixture: state + event → state.
-- Out-of-order events are dropped in the reducer, not in callbacks. Example: a `ProbeStatus` arriving after `Back`. The desktop guards against this with `controller.signal.aborted`.
+- Out-of-order events are dropped in the reducer, not in callbacks. The desktop guards against them with one `AbortSignal` per run. Here `FlowState.run` counts the runs, and `ProbeStatus`, `Probed`, `Finished` and `Failed` carry the run they belong to. A late result from a cancelled run is dropped, even after the user has started another one; the probe's info file is still released.
+- **What the built code does differently from the sketch above** (step 4):
+  - `reduce` returns a `Transition`: the new `FlowState` and a list of `Effect`s (`StartProbe`, `StartDownload`, `Abort`, `DiscardInfo`). The ViewModel runs them. Aborting and releasing the info file are effects, not state.
+  - `Probing.status` is `String?` (null before the setup's first report), `Input.warning` is an enum (`NotALink`), and `Downloading(choice, playlist)` has no `jobId`: the ViewModel keeps the job it started, and progress stays in the job list.
+  - `Probed` also carries the info file's path. A `Submit` is heard in any phase (a link shared while the app is open replaces the running work); a bad link only shows a warning on the Input screen.
+  - `Choice` carries `height` and `approxBytes`, not a label: the app words the label from them, in the user's language. `buildChoices` and `downloadArgs` keep only what both platforms share; cookies and progress come through the bridge.
 
 **Errors** are one sealed type, shared by downloader and transcriber:
 
@@ -208,8 +213,8 @@ sealed interface Failure {
 - The words shown to users live in the app's `strings.xml`, not in `core`, so they can be translated.
 
 **Tests:**
-- JUnit 5 reads `fixtures/*.json`.
-- One fixture file per ported function: `choices.json`, `download-args.json`, `errors.json`, `clip.json`, `flow.json`, `signature.json`. `lyrics.json` comes with transcription.
+- JUnit 6 reads `fixtures/*.json` (JUnit 5's successor; same annotations).
+- One fixture file per ported function: `choices.json`, `download-args.json`, `errors.json`, `clip.json`, `flow.json`, `signature.json`, and two added in step 4: `checksums.json` (`checksumFor`) and `urls.json` (`isProbablyUrl`, `detectPlatform`). `lyrics.json` comes with transcription.
 
 ### 3.2 `tools`: ffmpeg, QuickJS-NG and child processes
 
@@ -555,7 +560,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 
 | Topic | Decision |
 |---|---|
-| Language level | Kotlin 2.5, JVM target 17, coroutines 1.10+, kotlinx.serialization for `VideoInfo` and fixtures |
+| Language level | Kotlin 2.5, JVM target 17, coroutines 1.10+, kotlinx.serialization for `VideoInfo` and fixtures. Gradle 9.9.3 (the wrapper pins its checksum); tests on JUnit 6.1 |
 | SDK levels | minSdk 29, compileSdk 37, targetSdk 36. Move to targetSdk 37 only after step 3 shows that Chaquopy's native modules load under Android 17's read-only rule for `System.load()`. No statement from Chaquopy on this was found |
 | ABIs | arm64-v8a, x86_64; per-ABI APKs |
 | Dependency injection | Manual: one `AppGraph` built in `Application`, constructor injection everywhere |

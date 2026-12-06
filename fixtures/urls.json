@@ -1,0 +1,34 @@
+{
+  "isProbablyUrl": [
+    {"input": "https://youtu.be/abc", "ok": true},
+    {"input": "  https://youtu.be/abc  ", "ok": true},
+    {"input": "http://x.com/a/status/1", "ok": true},
+    {"input": "https://example.com:8080/video?id=1#t=5", "ok": true},
+    {"input": "ftp://example.com/file", "ok": false},
+    {"input": "youtu.be/abc", "ok": false},
+    {"input": "", "ok": false},
+    {"input": "javascript:alert(1)", "ok": false},
+    {"input": "file:///etc/passwd", "ok": false},
+    {"input": "not a url", "ok": false},
+    {"input": "https://", "ok": false}
+  ],
+  "detectPlatform": [
+    {"url": "https://www.youtube.com/watch?v=abc", "key": "youtube"},
+    {"url": "https://music.youtube.com/watch?v=abc", "key": "youtube"},
+    {"url": "https://youtu.be/abc", "key": "youtube"},
+    {"url": "https://YOUTU.BE/abc", "key": "youtube"},
+    {"url": "https://x.com/a/status/1", "key": "x"},
+    {"url": "https://mobile.twitter.com/a/status/1", "key": "x"},
+    {"url": "https://www.instagram.com/reel/abc/", "key": "instagram"},
+    {"url": "https://www.threads.com/@a/post/b", "key": "threads"},
+    {"url": "https://vm.tiktok.com/abc/", "key": "tiktok"},
+    {"url": "https://vimeo.com/123", "key": "vimeo"},
+    {"url": "https://www.twitch.tv/videos/1", "key": "twitch"},
+    {"url": "https://old.reddit.com/r/a/comments/b", "key": "reddit"},
+    {"url": "https://fb.watch/abc/", "key": "facebook"},
+    {"url": "https://example.org/video", "key": "generic", "host": "example.org"},
+    {"url": "https://notyoutube.com/x", "key": "generic", "host": "notyoutube.com"},
+    {"url": "https://youtube.com.evil.example/x", "key": "generic", "host": "youtube.com.evil.example"},
+    {"url": "not a url", "key": "unknown"}
+  ]
+}

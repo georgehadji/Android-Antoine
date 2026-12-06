@@ -3,3 +3,5 @@
 fixtures/signature/* -text
 # a patch must keep its line endings to apply on Linux
 android/tools/patches/*.patch text eol=lf
+# the wrapper script runs on Linux and macOS: keep its line endings
+android/gradlew text eol=lf

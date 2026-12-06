@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "name": "the exact asset line, whatever the case of its hash, with or without the binary-mode star",
+      "sums": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  yt-dlp_linux_aarch64\nBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB *yt-dlp_linux\n",
+      "asset": "yt-dlp_linux",
+      "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "name": "a name that only starts like the asset is not the asset",
+      "sums": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  yt-dlp_linux_aarch64\nBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB *yt-dlp_linux\n",
+      "asset": "yt-dlp_linux_aarch64",
+      "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "an asset the release does not list has no hash",
+      "sums": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  yt-dlp_linux_aarch64\n",
+      "asset": "yt-dlp.exe",
+      "hash": null
+    },
+    {
+      "name": "a hash that is not 64 hex digits is no hash",
+      "sums": "nothex  yt-dlp.exe",
+      "asset": "yt-dlp.exe",
+      "hash": null
+    }
+  ]
+}

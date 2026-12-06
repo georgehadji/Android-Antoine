@@ -1,0 +1,44 @@
+{
+  "parseTime": [
+    {"text": "80", "seconds": 80},
+    {"text": " 1:20 ", "seconds": 80},
+    {"text": "1:02:03", "seconds": 3723},
+    {"text": "0:05.5", "seconds": 5.5},
+    {"text": "", "seconds": null},
+    {"text": "1:60", "seconds": null},
+    {"text": "1:2:3:4", "seconds": null},
+    {"text": "abc", "seconds": null},
+    {"text": "-5", "seconds": null},
+    {"text": "1:", "seconds": null},
+    {"text": ":20", "seconds": null},
+    {"text": "1.5:00", "seconds": null}
+  ],
+  "parseClip": [
+    {"name": "both sides empty: all of the video", "from": "", "to": "", "clip": null},
+    {"name": "start and end", "from": "1:20", "to": "2:05", "clip": {"start": 80, "end": 125}},
+    {"name": "an empty start is the beginning", "from": "", "to": "2:05", "clip": {"start": 0, "end": 125}},
+    {"name": "an empty end is the end", "from": "1:20", "to": "", "clip": {"start": 80}},
+    {"name": "an end past the video’s end is the end", "from": "1:20", "to": "9:00", "duration": 200, "clip": {"start": 80}},
+    {"name": "times round to whole seconds, as the file name shows them", "from": "1:20.2", "to": "2:04.6", "clip": {"start": 80, "end": 125}},
+    {"name": "two times under a second apart are no clip", "from": "1:20.2", "to": "1:20.4", "error": "endBeforeStart", "message": "The end must come after the start."},
+    {"name": "a start that isn’t a time", "from": "1:2x", "to": "", "error": "startNotATime", "message": "“1:2x” isn’t a time. Use minutes:seconds, like 1:20."},
+    {"name": "an end that isn’t a time", "from": "", "to": "soon", "error": "endNotATime", "message": "“soon” isn’t a time. Use minutes:seconds, like 2:05."},
+    {"name": "an end before the start", "from": "2:05", "to": "1:20", "error": "endBeforeStart", "message": "The end must come after the start."},
+    {"name": "a start past the video’s end", "from": "5:00", "to": "", "duration": 200, "error": "startPastEnd", "message": "The video is only 3:20 long."}
+  ],
+  "clipLabel": [
+    {"clip": {"start": 80, "end": 125}, "label": "clip 1m20s-2m05s"},
+    {"clip": {"start": 0, "end": 3723}, "label": "clip 0m00s-1h02m03s"},
+    {"clip": {"start": 80}, "label": "clip 1m20s-end"}
+  ],
+  "isClip": [
+    {"value": {"start": 80, "end": 125}, "ok": true},
+    {"value": {"start": 0}, "ok": true},
+    {"value": null, "ok": false},
+    {"value": "x", "ok": false},
+    {"value": {}, "ok": false},
+    {"value": {"start": -1}, "ok": false},
+    {"value": {"start": 5, "end": 5}, "ok": false},
+    {"value": {"start": 1, "end": "9"}, "ok": false}
+  ]
+}

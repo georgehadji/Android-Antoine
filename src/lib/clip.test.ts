@@ -1,42 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {clipLabel, isClip, parseClip, parseTime} from './clip.js'
+import {clipLabel, isClip, parseClip, parseTime, type Clip} from './clip.js'
+import {fixture} from './fixture-for-test.js'
+
+const cases = fixture<{
+  parseTime: {text: string; seconds: number | null}[]
+  parseClip: {name: string; from: string; to: string; duration?: number; clip?: Clip | null; message?: string}[]
+  clipLabel: {clip: Clip; label: string}[]
+  isClip: {value: unknown; ok: boolean}[]
+}>('clip.json')
 
 test('times are seconds, minutes:seconds or hours:minutes:seconds', () => {
-  assert.equal(parseTime('80'), 80)
-  assert.equal(parseTime(' 1:20 '), 80)
-  assert.equal(parseTime('1:02:03'), 3723)
-  assert.equal(parseTime('0:05.5'), 5.5)
-  for (const bad of ['', '1:60', '1:2:3:4', 'abc', '-5', '1:', ':20', '1.5:00']) assert.equal(parseTime(bad), undefined, bad)
+  for (const {text, seconds} of cases.parseTime) assert.equal(parseTime(text) ?? null, seconds, text)
 })
 
-test('a clip runs from start to end; an empty side is the beginning or the end', () => {
-  assert.equal(parseClip('', ''), undefined)
-  assert.deepEqual(parseClip('1:20', '2:05'), {start: 80, end: 125})
-  assert.deepEqual(parseClip('', '2:05'), {start: 0, end: 125})
-  assert.deepEqual(parseClip('1:20', ''), {start: 80})
-  // an end past the video's end is the end
-  assert.deepEqual(parseClip('1:20', '9:00', 200), {start: 80})
-  // whole seconds, as the file name shows them, so clips under a second apart never share a name
-  assert.deepEqual(parseClip('1:20.2', '2:04.6'), {start: 80, end: 125})
-  assert.deepEqual(parseClip('1:20.2', '1:20.4'), {error: 'The end must come after the start.'})
-})
-
-test('a clip that can’t be cut says why', () => {
-  assert.match((parseClip('1:2x', '') as {error: string}).error, /isn’t a time/)
-  assert.match((parseClip('', 'soon') as {error: string}).error, /isn’t a time/)
-  assert.deepEqual(parseClip('2:05', '1:20'), {error: 'The end must come after the start.'})
-  assert.deepEqual(parseClip('5:00', '', 200), {error: 'The video is only 3:20 long.'})
-})
+// a clip runs from start to end; one that can’t be cut says why
+for (const c of cases.parseClip) {
+  test(`a clip: ${c.name}`, () => {
+    assert.deepEqual(parseClip(c.from, c.to, c.duration) ?? null, c.message ? {error: c.message} : c.clip)
+  })
+}
 
 test('a clip’s label fits a Windows file name', () => {
-  assert.equal(clipLabel({start: 80, end: 125}), 'clip 1m20s-2m05s')
-  assert.equal(clipLabel({start: 0, end: 3723}), 'clip 0m00s-1h02m03s')
-  assert.equal(clipLabel({start: 80}), 'clip 1m20s-end')
+  for (const {clip, label} of cases.clipLabel) assert.equal(clipLabel(clip), label)
 })
 
 test('only a clip whose numbers make sense comes in from outside', () => {
-  assert.ok(isClip({start: 80, end: 125}))
-  assert.ok(isClip({start: 0}))
-  for (const bad of [null, 'x', {}, {start: -1}, {start: 5, end: 5}, {start: Number.NaN}, {start: 1, end: '9'}]) assert.equal(isClip(bad), false)
+  for (const {value, ok} of cases.isClip) assert.equal(isClip(value), ok, JSON.stringify(value))
+  assert.equal(isClip({start: Number.NaN}), false) // JSON has no NaN
 })

@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "name": "a plain download takes one video, with the choice’s own arguments",
+      "opts": {"url": "https://youtu.be/abc", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out"},
+      "has": [["-f", "bv*+ba/b", "--merge-output-format", "mp4"], ["--no-playlist"]],
+      "hasNot": ["--yes-playlist", "--download-sections", "--playlist-items"],
+      "output": "/out/%(title).60s [%(id)s]%(height& {}p|)s.%(ext)s"
+    },
+    {
+      "name": "a choice’s own output template replaces the default",
+      "opts": {"url": "https://x", "choice": {"kind": "x", "label": "x", "args": [], "template": "%(id)s.%(ext)s"}, "outDir": "/out"},
+      "output": "/out/%(id)s.%(ext)s"
+    },
+    {
+      "name": "a literal % in the output folder is escaped, not in the template",
+      "opts": {"url": "https://x", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/x/100%(id)s"},
+      "output": "/x/100%%(id)s/%(title).60s [%(id)s]%(height& {}p|)s.%(ext)s"
+    },
+    {
+      "name": "a clip fetches only its part, cut at the times asked, under a name that says which part",
+      "opts": {"url": "https://youtu.be/abc", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "clip": {"start": 80, "end": 125}},
+      "has": [["--download-sections", "*80-125", "--force-keyframes-at-cuts"]],
+      "output": "/out/%(title).60s [%(id)s]%(height& {}p|)s clip 1m20s-2m05s.%(ext)s"
+    },
+    {
+      "name": "a clip with no end runs to the end of the video",
+      "opts": {"url": "https://youtu.be/abc", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "clip": {"start": 80}},
+      "has": [["--download-sections", "*80-inf", "--force-keyframes-at-cuts"]],
+      "output": "/out/%(title).60s [%(id)s]%(height& {}p|)s clip 1m20s-end.%(ext)s"
+    },
+    {
+      "name": "a playlist run can take only some of its videos",
+      "opts": {"url": "https://youtu.be/list", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "playlist": true, "items": [1, 3]},
+      "has": [["--yes-playlist"], ["--playlist-items", "1,3"]],
+      "hasNot": ["--no-playlist"]
+    },
+    {
+      "name": "a playlist run with no videos named takes them all",
+      "opts": {"url": "https://youtu.be/list", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "playlist": true},
+      "has": [["--yes-playlist"]],
+      "hasNot": ["--playlist-items"]
+    },
+    {
+      "name": "video numbers mean nothing outside a playlist run",
+      "opts": {"url": "https://youtu.be/list", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "playlist": false, "items": [1]},
+      "has": [["--no-playlist"]],
+      "hasNot": ["--playlist-items"]
+    }
+  ]
+}

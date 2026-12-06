@@ -1,0 +1,59 @@
+{
+  "botCheckMessage": "YouTube is asking this network to prove it isn’t a bot, so it won’t hand over videos for now. Try again later or from another network.",
+  "cases": [
+    {
+      "name": "YouTube’s bot check is put in plain words, without yt-dlp’s flags",
+      "stderr": "ERROR: [youtube] abc: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication.",
+      "failure": "BotCheck",
+      "message": "YouTube is asking this network to prove it isn’t a bot, so it won’t hand over videos for now. Try again later or from another network."
+    },
+    {
+      "name": "the bot check is known whatever the console did to the apostrophe",
+      "stderr": "ERROR: [youtube] abc: Sign in to confirm youâ€™re not a bot. This helps protect our community.",
+      "failure": "BotCheck",
+      "message": "YouTube is asking this network to prove it isn’t a bot, so it won’t hand over videos for now. Try again later or from another network."
+    },
+    {
+      "name": "another error is not the bot check",
+      "stderr": "ERROR: [youtube] abc: Video unavailable",
+      "failure": "Tool",
+      "message": "abc: Video unavailable"
+    },
+    {
+      "name": "terminal escape sequences from website-supplied text are dropped",
+      "stderr": "ERROR: [youtube] abc: bad \u001b]52;c;ZXZpbA==\u0007 thing",
+      "failure": "Tool",
+      "message": "abc: bad ]52;c;ZXZpbA== thing"
+    },
+    {
+      "name": "the last ERROR line is the one shown",
+      "stderr": "WARNING: [youtube] slow\nERROR: [youtube] abc: first\nERROR: [youtube] abc: second\n",
+      "failure": "Tool",
+      "message": "abc: second"
+    },
+    {
+      "name": "403 is an expired link",
+      "stderr": "ERROR: unable to download: HTTP Error 403: Forbidden",
+      "failure": "ExpiredLink",
+      "message": "unable to download: HTTP Error 403: Forbidden"
+    },
+    {
+      "name": "410 is an expired link",
+      "stderr": "ERROR: HTTP Error 410: Gone",
+      "failure": "ExpiredLink",
+      "message": "HTTP Error 410: Gone"
+    },
+    {
+      "name": "404 is not an expired link",
+      "stderr": "ERROR: HTTP Error 404: Not Found",
+      "failure": "Tool",
+      "message": "HTTP Error 404: Not Found"
+    },
+    {
+      "name": "a longer number that starts with 403 is not an expired link",
+      "stderr": "ERROR: HTTP Error 4030",
+      "failure": "Tool",
+      "message": "HTTP Error 4030"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "name": "lists one choice per height, tallest first, then audio",
+      "info": {
+        "title": "fixture",
+        "formats": [
+          {"format_id": "v1", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "tbr": 4000, "filesize": 20971520},
+          {"format_id": "v2", "ext": "webm", "vcodec": "vp9", "acodec": "none", "height": 1080, "tbr": 3000, "filesize": 31457280},
+          {"format_id": "m1", "ext": "mp4", "vcodec": "avc1.42001e", "acodec": "mp4a.40.2", "height": 360, "tbr": 500, "filesize": 5242880},
+          {"format_id": "a1", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "filesize": 2097152}
+        ]
+      },
+      "choices": [
+        {"kind": "video", "label": "1080p · mp4 · ~22 MB", "args": ["-f", "bv*[height=1080]+ba/b[height=1080]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "360p · mp4 · ~5.0 MB", "args": ["-f", "bv*[height=360]+ba/b[height=360]/bv*[height<=360]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "audio", "label": "audio only · mp3 · ~2.0 MB", "args": ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]}
+      ]
+    },
+    {
+      "name": "falls back to best available when no format reports a height",
+      "info": {"title": "x", "formats": []},
+      "choices": [
+        {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "audio", "label": "audio only · mp3", "args": ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]}
+      ]
+    },
+    {
+      "name": "caps the video list at 8 heights",
+      "info": {
+        "title": "x",
+        "formats": [
+          {"format_id": "144", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 144},
+          {"format_id": "240", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 240},
+          {"format_id": "360", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 360},
+          {"format_id": "480", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 480},
+          {"format_id": "540", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 540},
+          {"format_id": "720", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 720},
+          {"format_id": "900", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 900},
+          {"format_id": "1080", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 1080},
+          {"format_id": "1440", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 1440},
+          {"format_id": "2160", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 2160}
+        ]
+      },
+      "choices": [
+        {"kind": "video", "label": "2160p · mp4", "args": ["-f", "bv*[height=2160]+ba/b[height=2160]/bv*[height<=2160]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "1440p · mp4", "args": ["-f", "bv*[height=1440]+ba/b[height=1440]/bv*[height<=1440]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "1080p · mp4", "args": ["-f", "bv*[height=1080]+ba/b[height=1080]/bv*[height<=1080]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "900p · mp4", "args": ["-f", "bv*[height=900]+ba/b[height=900]/bv*[height<=900]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "720p · mp4", "args": ["-f", "bv*[height=720]+ba/b[height=720]/bv*[height<=720]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "540p · mp4", "args": ["-f", "bv*[height=540]+ba/b[height=540]/bv*[height<=540]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "480p · mp4", "args": ["-f", "bv*[height=480]+ba/b[height=480]/bv*[height<=480]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "360p · mp4", "args": ["-f", "bv*[height=360]+ba/b[height=360]/bv*[height<=360]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "audio", "label": "audio only · mp3", "args": ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]}
+      ]
+    },
+    {
+      "name": "a height is sized by a format that reports its size, never by the audio alone",
+      "note": "YouTube’s HLS formats report a bitrate but no size, and would outrank the https ones.",
+      "info": {
+        "title": "x",
+        "formats": [
+          {"format_id": "230", "ext": "mp4", "vcodec": "avc1.4D4015", "acodec": "none", "height": 240, "tbr": 360},
+          {"format_id": "134", "ext": "mp4", "vcodec": "avc1.4D4015", "acodec": "none", "height": 240, "tbr": 61, "filesize": 7340032},
+          {"format_id": "269", "ext": "mp4", "vcodec": "avc1.4D4015", "acodec": "none", "height": 144, "tbr": 360},
+          {"format_id": "a1", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "filesize": 14680064}
+        ]
+      },
+      "choices": [
+        {"kind": "video", "label": "240p · mp4 · ~21 MB", "args": ["-f", "bv*[height=240]+ba/b[height=240]/bv*[height<=240]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "video", "label": "144p · mp4", "args": ["-f", "bv*[height=144]+ba/b[height=144]/bv*[height<=144]+ba/b", "--merge-output-format", "mp4"]},
+        {"kind": "audio", "label": "audio only · mp3 · ~14 MB", "args": ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "note": "A real pair from yt-dlp release 2026.10.26. A negative number counts from the end.",
+  "fingerprint": "ac0cbbe6848d6a873464af4e57cf65933b5a7581",
+  "data": "signature/SHA2-256SUMS",
+  "signature": "signature/SHA2-256SUMS.sig",
+  "cases": [
+    {"name": "the real release signature verifies", "valid": true},
+    {"name": "a changed SUMS file does not verify", "flipData": 10, "valid": false},
+    {"name": "a changed byte inside the RSA value does not verify", "flipSignature": -5, "valid": false},
+    {"name": "a changed byte inside the hashed issuer fingerprint does not verify", "flipSignature": 20, "valid": false},
+    {"name": "a changed byte inside the hashed creation time does not verify", "flipSignature": 8, "valid": false},
+    {"name": "a signer that is not trusted does not verify", "trusted": false, "valid": false},
+    {"name": "an empty signature is false, not a crash", "signatureHex": "", "valid": false},
+    {"name": "a one-byte signature is false, not a crash", "signatureHex": "89", "valid": false},
+    {"name": "a three-byte signature is false, not a crash", "signatureHex": "890233", "valid": false},
+    {"name": "a signature cut to 100 bytes is false, not a crash", "signatureLength": 100, "valid": false},
+    {"name": "a signature missing its last byte is false, not a crash", "signatureLength": -1, "valid": false}
+  ]
+}

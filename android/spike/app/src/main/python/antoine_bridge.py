@@ -40,20 +40,21 @@ class TimedLog:
     warning = error = debug
 
 
-def run_all(url, out_dir, native_dir, ytdlp_path, only=""):
+def run_all(url, out_dir, native_dir, ytdlp_path, only="", cookies=""):
     try:
-        run_steps(url, out_dir, native_dir, ytdlp_path, only)
+        run_steps(url, out_dir, native_dir, ytdlp_path, only, cookies)
     finally:
         # ru_maxrss is in KiB on Linux: the whole app process (ART too) over its life. Not RUSAGE_CHILDREN: a child
         # counts the parent's pages from before exec, so it says nothing about ffmpeg or QuickJS themselves
         say(step="done", app_max_rss_mb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024))
 
 
-def run_steps(url, out_dir, native_dir, ytdlp_path, only):
+def run_steps(url, out_dir, native_dir, ytdlp_path, only, cookies):
     os.makedirs(out_dir, exist_ok=True)
     ffmpeg = os.path.join(native_dir, "libffmpeg.so")
     qjs = os.path.join(native_dir, "libqjs.so")
-    say(step="start", python=sys.version.split()[0], native_dir=native_dir, files=sorted(os.listdir(native_dir)))
+    say(step="start", python=sys.version.split()[0], native_dir=native_dir, files=sorted(os.listdir(native_dir)),
+        cookies=bool(cookies))
 
     # can the app run the two executables at all (plan §3.2: native-library dir, not writable storage)?
     for name, path, args in (("ffmpeg", ffmpeg, ["-version"]), ("quickjs", qjs, ["-e", "console.log(6*7)"])):
@@ -87,6 +88,9 @@ def run_steps(url, out_dir, native_dir, ytdlp_path, only):
         # yt-dlp caches the solved player here; the default (~/.cache) does not exist on Android
         "cachedir": os.path.join(os.path.dirname(out_dir), "ytdlp-cache"),
     }
+    if cookies:
+        # the file SignIn wrote; yt-dlp also saves the cookies back to it when a YoutubeDL closes
+        base["cookiefile"] = cookies
 
     def probe():
         with yt_dlp.YoutubeDL({**base, "quiet": False, "verbose": True, "logger": TimedLog()}) as ydl:

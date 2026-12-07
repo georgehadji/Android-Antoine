@@ -3,15 +3,17 @@ plugins {
     id("com.chaquo.python")
 }
 
+// step 3 builds once with 37 to see the read-only native-library rule; pass -PtargetSdk=37
+val target = (providers.gradleProperty("targetSdk").orNull ?: "36").toInt()
+
 android {
     namespace = "antoine.spike"
-    compileSdk = 36
+    compileSdk = maxOf(36, target)
 
     defaultConfig {
         applicationId = "antoine.spike"
         minSdk = 29
-        // step 3 builds once with 37 to see the read-only native-library rule; pass -PtargetSdk=37
-        targetSdk = (providers.gradleProperty("targetSdk").orNull ?: "36").toInt()
+        targetSdk = target
         versionCode = 1
         versionName = "spike"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

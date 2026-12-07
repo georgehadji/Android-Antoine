@@ -12,20 +12,28 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Runs antoine_bridge.run_all on a worker thread and logs each result line under the tag "spike".
+ * Runs antoine_bridge.run_all on a worker thread. Each result is a "SPIKE {json}" line under the logcat tag
+ * "python.stdout"; a Java failure is logged under the tag "spike".
  * Start it with: adb shell am start -n antoine.spike/.Main --es url https://www.youtube.com/watch?v=jNQXAC9IVRw
  */
 public class Main extends Activity {
     private static final String TAG = "spike";
+    // a rotation or a second start recreates the activity; two runs would share the same files
+    private static final AtomicBoolean busy = new AtomicBoolean();
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TextView view = new TextView(this);
-        view.setText("Antoine spike: see logcat, tag spike");
+        view.setText("Antoine spike: see logcat, tag python.stdout");
         setContentView(view);
+        if (!busy.compareAndSet(false, true)) {
+            Log.w(TAG, "a run is already going; not starting another");
+            return;
+        }
 
         String url = getIntent().getStringExtra("url");
         if (url == null) url = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
@@ -47,6 +55,8 @@ public class Main extends Activity {
                 getIntent().getStringExtra("only") == null ? "" : getIntent().getStringExtra("only"));
         } catch (Throwable e) {
             Log.e(TAG, "spike failed", e);
+        } finally {
+            busy.set(false);
         }
     }
 }

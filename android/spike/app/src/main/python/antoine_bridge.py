@@ -19,8 +19,10 @@ def timed(step, fn):
     try:
         result = fn()
         say(step=step, ok=True, seconds=round(time.monotonic() - start, 2), **(result or {}))
+        return True
     except BaseException as error:  # a failed step must not stop the next one
         say(step=step, ok=False, seconds=round(time.monotonic() - start, 2), error=repr(error)[:500])
+        return False
 
 
 class TimedLog:
@@ -39,6 +41,15 @@ class TimedLog:
 
 
 def run_all(url, out_dir, native_dir, ytdlp_path, only=""):
+    try:
+        run_steps(url, out_dir, native_dir, ytdlp_path, only)
+    finally:
+        # ru_maxrss is in KiB on Linux: the whole app process (ART too) over its life. Not RUSAGE_CHILDREN: a child
+        # counts the parent's pages from before exec, so it says nothing about ffmpeg or QuickJS themselves
+        say(step="done", app_max_rss_mb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024))
+
+
+def run_steps(url, out_dir, native_dir, ytdlp_path, only):
     os.makedirs(out_dir, exist_ok=True)
     ffmpeg = os.path.join(native_dir, "libffmpeg.so")
     qjs = os.path.join(native_dir, "libqjs.so")
@@ -87,8 +98,10 @@ def run_all(url, out_dir, native_dir, ytdlp_path, only=""):
                 "info_kb": round(os.path.getsize(info_path) / 1024)}
 
     info_path = os.path.join(os.path.dirname(out_dir), "info.json")
-    timed("probe", probe)
-    if only == "probe":
+    # an older run's info must never stand in for this link's
+    if os.path.exists(info_path):
+        os.remove(info_path)
+    if not timed("probe", probe) or only == "probe":
         return
 
     def download(extra):
@@ -112,6 +125,3 @@ def run_all(url, out_dir, native_dir, ytdlp_path, only=""):
         "format": "ba/b",
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"}],
     }))
-
-    # ru_maxrss is in KiB on Linux
-    say(step="done", max_rss_mb=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024))

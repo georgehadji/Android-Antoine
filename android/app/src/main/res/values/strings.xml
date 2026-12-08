@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Antoine</string>
+    <string name="channel_running">Downloads in progress</string>
+    <string name="channel_done">Finished downloads</string>
+    <string name="starting">Starting…</string>
+    <string name="processing">Processing (%1$s)</string>
+    <string name="item_of">Video %1$d of %2$d</string>
+    <plurals name="queued">
+        <item quantity="one">%d more queued</item>
+        <item quantity="other">%d more queued</item>
+    </plurals>
+    <string name="cancel">Cancel</string>
+    <string name="saved">Saved</string>
+    <string name="failed">Download failed</string>
+    <string name="open">Open</string>
+</resources>

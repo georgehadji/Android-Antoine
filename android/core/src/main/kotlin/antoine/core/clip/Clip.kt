@@ -1,8 +1,10 @@
 package antoine.core.clip
 
 import antoine.core.format.formatDuration
+import kotlinx.serialization.Serializable
 
 /** A part of a video to save instead of all of it: seconds from the start; no end means to the end. */
+@Serializable
 data class Clip(val start: Double, val end: Double? = null)
 
 /** What typed start and end times mean. Words for the user live in the app's `strings.xml`, not here. */

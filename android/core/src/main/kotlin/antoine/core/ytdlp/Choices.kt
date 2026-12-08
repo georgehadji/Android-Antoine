@@ -52,6 +52,7 @@ enum class ChoiceKind { Video, Audio }
  * One line of the picker. The label is built by the app from `height` and `approxBytes`,
  * in the user's language; `args` are yt-dlp's.
  */
+@Serializable
 data class Choice(
     val kind: ChoiceKind,
     val args: List<String>,

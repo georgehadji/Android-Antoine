@@ -9,6 +9,7 @@ import antoine.core.url.isProbablyUrl
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.VideoInfo
 import antoine.core.ytdlp.buildChoices
+import kotlinx.serialization.Serializable
 
 /**
  * The download workflow as a pure state machine (ports `use-download-flow.ts`):
@@ -72,6 +73,7 @@ sealed interface Event {
 }
 
 /** What a download needs beyond where to save it (the job knows that). */
+@Serializable
 data class DownloadRequest(
     val url: String,
     val choice: Choice,

@@ -1,3 +1,4 @@
 .cache/
 .work/
 out/
+src/main/jniLibs/

@@ -1,0 +1,197 @@
+package antoine.app.ui
+
+import androidx.lifecycle.SavedStateHandle
+import antoine.app.JobRepository
+import antoine.app.JobState
+import antoine.core.DownloadEvent
+import antoine.core.Failure
+import antoine.core.FailureException
+import antoine.core.MediaSource
+import antoine.core.Probe
+import antoine.core.SavedFile
+import antoine.core.flow.DownloadRequest
+import antoine.core.flow.Event
+import antoine.core.flow.Phase
+import antoine.core.ytdlp.VideoInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModelTest {
+    @TempDir
+    lateinit var tmp: File
+
+    private lateinit var jobs: JobRepository
+    private val source = FakeSource()
+    private val saved = SavedStateHandle()
+    private var history = emptyList<String>()
+    private var starts = 0
+    private val link = "https://www.youtube.com/watch?v=abc"
+    private val info = VideoInfo(title = "A video")
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        jobs = JobRepository(File(tmp, "jobs.json"), io = Runnable::run)
+    }
+
+    @AfterEach
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun model(state: SavedStateHandle = saved) =
+        MainViewModel(state, source, jobs, history, { history = it }) { starts++; true }
+
+    /** What Android hands a new process: the same keys and values. */
+    private fun afterDeath() = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
+
+    private fun picked(model: MainViewModel): String {
+        model.onEvent(Event.Submit(link))
+        source.answer.complete(Probe(info, File(tmp, "info.json").apply { writeText("{}") }.path))
+        model.onEvent(Event.Pick(0))
+        return model.jobId.value!!
+    }
+
+    @Test
+    fun `a link is probed, picked, and becomes a job titled from the probe`() {
+        val model = model()
+        model.onEvent(Event.Submit(link))
+        source.status("Downloading webpage")
+        assertEquals(Phase.Probing("Downloading webpage"), model.flow.value.phase)
+        source.answer.complete(Probe(info, File(tmp, "info.json").path))
+        assertEquals(Phase.Picking, model.flow.value.phase)
+
+        model.onEvent(Event.Pick(0))
+        val job = jobs.get(model.jobId.value!!)!!
+        assertEquals("A video", job.title)
+        assertEquals(link, job.request.url)
+        assertEquals(1, starts)
+        assertTrue(model.flow.value.phase is Phase.Downloading)
+    }
+
+    @Test
+    fun `a finished job shows Done and goes in the history`() {
+        val model = model()
+        val id = picked(model)
+        jobs.start(id)
+        jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
+        assertEquals(Phase.Done(listOf(SavedFile("content://a"))), model.flow.value.phase)
+        assertEquals(listOf(link), history)
+    }
+
+    @Test
+    fun `a failed job shows its failure, and its info file stays for Retry`() {
+        val model = model()
+        val id = picked(model)
+        jobs.start(id)
+        jobs.finish(id, JobState.Failed(Failure.Network("gone")))
+        assertEquals(Phase.Error(Failure.Network("gone")), model.flow.value.phase)
+        model.onEvent(Event.Back)
+        assertTrue(File(tmp, "info.json").exists())
+    }
+
+    @Test
+    fun `a probe failure shows the error`() {
+        val model = model()
+        model.onEvent(Event.Submit(link))
+        source.answer.completeExceptionally(FailureException(Failure.BotCheck))
+        assertEquals(Phase.Error(Failure.BotCheck), model.flow.value.phase)
+    }
+
+    @Test
+    fun `Back while probing stops the probe, and Back while downloading cancels the job`() {
+        val model = model()
+        model.onEvent(Event.Submit(link))
+        model.onEvent(Event.Back)
+        assertTrue(source.cancelled)
+        assertEquals(link, model.flow.value.urlInput, "the link goes back in the box")
+
+        source.reset()
+        val id = picked(model)
+        model.onEvent(Event.Back)
+        assertEquals(JobState.Cancelled, jobs.get(id)?.state)
+        assertTrue(model.flow.value.phase is Phase.Input)
+    }
+
+    @Test
+    fun `a cancel from the notification takes the screen back`() {
+        val model = model()
+        val id = picked(model)
+        jobs.cancel(id)
+        assertTrue(model.flow.value.phase is Phase.Input)
+    }
+
+    @Test
+    fun `after a process death, a download screen follows its job again`() {
+        val id = picked(model())
+        val restored = model(afterDeath())
+        assertEquals(id, restored.jobId.value)
+        assertTrue(restored.flow.value.phase is Phase.Downloading)
+        jobs.start(id)
+        jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
+        assertTrue(restored.flow.value.phase is Phase.Done)
+    }
+
+    @Test
+    fun `after a process death, a picking screen probes again`() {
+        val first = model()
+        first.onEvent(Event.Submit(link))
+        source.answer.complete(Probe(info, File(tmp, "info.json").path))
+        source.reset()
+        val restored = model(afterDeath())
+        assertEquals(Phase.Probing(), restored.flow.value.phase)
+        assertEquals(2, source.probes)
+    }
+
+    @Test
+    fun `the input screen leaves nothing to restore`() {
+        val model = model()
+        picked(model)
+        model.onEvent(Event.Back)
+        val restored = model(afterDeath())
+        assertTrue(restored.flow.value.phase is Phase.Input)
+        assertNull(restored.jobId.value)
+        assertEquals(1, source.probes)
+    }
+
+    private class FakeSource : MediaSource {
+        var answer = CompletableDeferred<Probe>()
+        var cancelled = false
+        var probes = 0
+        private var onStatus: ((String) -> Unit)? = null
+
+        fun status(text: String) = onStatus!!(text)
+
+        fun reset() {
+            answer = CompletableDeferred()
+            cancelled = false
+        }
+
+        override suspend fun probe(url: String, cookies: String?, onStatus: (String) -> Unit): Probe {
+            probes++
+            this.onStatus = onStatus
+            try {
+                return answer.await()
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            }
+        }
+
+        override fun download(request: DownloadRequest, outDir: String, cookies: String?): Flow<DownloadEvent> = emptyFlow()
+    }
+}

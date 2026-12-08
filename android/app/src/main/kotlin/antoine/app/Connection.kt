@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 
 /** The default network, as a download sees it. */
 enum class Connection { None, Metered, Unmetered }
@@ -69,7 +71,20 @@ class Settings(context: Context) {
         mobile.value = value
     }
 
+    /** Recent links, newest first (core's `remember` keeps at most 10). Unreadable reads as empty. */
+    val history: List<String>
+        get() = try {
+            Json.decodeFromString<List<String>>(prefs.getString(HISTORY, null) ?: "[]")
+        } catch (e: SerializationException) {
+            emptyList()
+        }
+
+    fun setHistory(links: List<String>) {
+        prefs.edit().putString(HISTORY, Json.encodeToString(links)).apply()
+    }
+
     private companion object {
         const val MOBILE_DATA = "mobile_data"
+        const val HISTORY = "history"
     }
 }

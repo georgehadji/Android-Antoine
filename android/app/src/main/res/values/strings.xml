@@ -17,4 +17,45 @@
     <string name="waiting_network">Waiting for a network</string>
     <string name="waiting_wifi">Waiting for Wi-Fi</string>
     <string name="use_mobile_data">Use mobile data</string>
+
+    <!-- the screens; the desktop's sentences are the source (plan §4) -->
+    <string name="input_title">Download any video</string>
+    <string name="input_subhead">Paste a link from YouTube, X, Instagram, TikTok or 1,800+ other sites.</string>
+    <string name="link_label">Video link</string>
+    <string name="link_hint">Paste a link</string>
+    <string name="paste">Paste</string>
+    <string name="go">Go</string>
+    <string name="not_a_link">That doesn’t look like a link.</string>
+    <string name="recent">Recent</string>
+    <string name="probing">Looking at the link…</string>
+    <string name="back">Back</string>
+    <string name="format">Format</string>
+    <string name="videos">Video</string>
+    <string name="audio">Audio</string>
+    <string name="best">Best</string>
+    <string name="best_available">Best available</string>
+    <string name="mp3">MP3</string>
+    <string name="about_size">about %1$s</string>
+    <string name="playlist_count">Playlist · %1$d videos</string>
+    <string name="download">Download</string>
+    <string name="queued_state">Queued</string>
+    <string name="downloaded_of">%1$s of %2$s</string>
+    <string name="downloaded">%1$s</string>
+    <string name="start_refused">Android didn’t let the download start. It starts when you open Antoine again.</string>
+    <string name="done_title">Saved</string>
+    <string name="done_where_video">In Download/Antoine.</string>
+    <string name="done_where_audio">In Music/Antoine.</string>
+    <string name="share">Share</string>
+    <string name="another">Download another</string>
+    <string name="error_title">Couldn’t get that video</string>
+    <string name="try_again">Try again</string>
+    <string name="failure_bot_check">YouTube is asking this network to prove it isn’t a bot, so it won’t hand over videos for now. Try again later or from another network.</string>
+    <string name="failure_expired_link">The video’s link expired. Try again.</string>
+    <string name="failure_stalled">The download stopped sending anything for %1$d seconds. Try again; it goes on from where it stopped.</string>
+    <string name="failure_no_space">There isn’t enough free space on the phone.</string>
+    <string name="failure_time_limit">Android stopped the download after 6 hours. Try again; it goes on from where it stopped.</string>
+    <string name="failure_interrupted">The download was interrupted. Try again; it goes on from where it stopped.</string>
+    <string name="failure_network">Couldn’t connect. Check your connection and try again.</string>
+    <string name="failure_tool">Something went wrong.</string>
+    <string name="notifications_off">Notifications are off, so progress and “done” only show here.</string>
 </resources>

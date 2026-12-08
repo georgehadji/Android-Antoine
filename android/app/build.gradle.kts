@@ -1,13 +1,15 @@
 // The app (docs/ANDROID-PLAN.md §3.5–3.6): the job list, the runner, the foreground service and the saver.
-// The screen is a temporary debug activity until step 6 builds the UI.
+// The screen is MainActivity in Compose (step 6); DebugActivity stays in debug builds for adb.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "antoine.app"
-    compileSdk = 37
+    // Compose 1.13 needs a minor SDK release (37.1 or later); targetSdk stays 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         // the plan's proposal (§4); the owner picks the final name before the first release
@@ -16,6 +18,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -26,6 +29,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    buildFeatures { compose = true }
 
     testOptions {
         unitTests.all { it.useJUnitPlatform() }
@@ -41,7 +46,20 @@ dependencies {
     implementation(project(":tools"))
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
 
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    debugImplementation(libs.compose.ui.test.manifest)
+
+    testImplementation(libs.coroutines.test)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

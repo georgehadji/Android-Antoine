@@ -80,8 +80,8 @@ import antoine.core.url.firstUrl
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -97,15 +97,15 @@ class Actions(
 )
 
 /** The one screen: the phase decides what shows, as in the desktop's App.tsx (docs/ANDROID-PLAN.md §3.7). */
-@OptIn(FlowPreview::class)
 @Composable
 fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val context = LocalContext.current
     val state by model.flow.collectAsStateWithLifecycle()
     val id by model.jobId.collectAsStateWithLifecycle()
     val refused by model.startRefused.collectAsStateWithLifecycle()
-    // progress reaches the screen 4 times a second at most
-    val sampled = remember(graph) { graph.jobs.jobs.sample(250.milliseconds) }
+    // progress reaches the screen 4 times a second at most. Not sample(): its ticker woke the main thread 4 times a
+    // second even with nothing running (§6 CPU). A StateFlow drops the values that come in during the pause.
+    val sampled = remember(graph) { graph.jobs.jobs.transform { emit(it); delay(250.milliseconds) } }
     val list by sampled.collectAsStateWithLifecycle(graph.jobs.jobs.value)
     var settings by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }

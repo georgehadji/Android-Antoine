@@ -21,6 +21,8 @@ java {
 dependencies {
     // only for VideoInfo: yt-dlp's JSON
     implementation(libs.serialization.json)
+    // only for Flow in the ports' signatures; the rules use no coroutines
+    api(libs.coroutines.core)
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

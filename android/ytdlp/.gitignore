@@ -1,0 +1,4 @@
+# fetch.sh puts the pinned yt-dlp release here
+src/main/assets/yt-dlp
+__pycache__/
+.pytest_cache/

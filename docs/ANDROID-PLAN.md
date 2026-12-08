@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator, and the arm64 files ran on a phone in step 3. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike, `android/spike`) is done, on emulators and on an arm64 phone: yt-dlp, our ffmpeg and QuickJS-NG downloaded and merged a YouTube video and an mp3 (results in §3.3). On the phone, a foreground service kept the jobs running with the screen off, and the WebView sign-in worked. A targetSdk 37 build ran on Android 17. Nothing else is built. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator, and the arm64 files ran on a phone in step 3. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike, `android/spike`) is done, on emulators and on an arm64 phone: yt-dlp, our ffmpeg and QuickJS-NG downloaded and merged a YouTube video and an mp3 (results in §3.3). On the phone, a foreground service kept the jobs running with the screen off, and the WebView sign-in worked. A targetSdk 37 build ran on Android 17. Step 5 has begun: the `ytdlp` module (bridge, `YtDlp` adapter, tests) is built (§3.3); `tools`, `app` and the jobs are not. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -283,13 +283,23 @@ def download(argv, cookies, listener, cancel)  # listener.progress(dict) / proce
   - The hook dictionaries become `DownloadEvent`s.
   - Closing the flow sets `cancel`, and the next hook raises `DownloadCancelled`.
 - yt-dlp's `DownloadError` text goes to `core.classify()`.
-- `ExpiredLink` triggers one retry without `--load-info-json`, as `downloadWithRefresh` does.
+- `ExpiredLink` needs no retry of its own: when a download from the info file fails, yt-dlp's `download_with_info_file` already tries once more from the info's `webpage_url` (seen in 2026.12.06's source). The desktop's `downloadWithRefresh` repeats that.
 - The adapter adds these arguments, not `core`:
   - `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so`
   - `--ffmpeg-location <nativeLibraryDir>/libffmpeg.so`
   - `--cache-dir <cacheDir>/yt-dlp`, because the default `~/.cache` does not exist on Android. The spike showed this does **not** save the JS challenge: yt-dlp 2026.12.06 solves it again on every extraction (see the spike results below)
   - `--ignore-config` and `--no-plugin-dirs`, so yt-dlp never reads a config file or loads plugin code from a folder. `parse_options` reads config files unless told not to.
 - Stall watchdog: a coroutine `withTimeout` restarts on every event, with the desktop's limits (2 min preparing, 90 s downloading, none while processing).
+
+**Built in step 5 (`android/ytdlp`).** What differs from the sketch above:
+- **The ports** are in `core/Ports.kt`: `MediaSource.probe(url, cookies, onStatus)` and `download(request, outDir, cookies): Flow<DownloadEvent>`, and `FileStore.save(path, kind)`. A known failure is a `FailureException(Failure)`. `core` now has `kotlinx-coroutines-core` as an `api` dependency, only for `Flow` in these signatures.
+- **Only strings cross the bridge.** `probe(argv, cookies, info_path, listener, cancel)` and `download(argv, cookies, listener, cancel)` return one JSON object: `{"info": trimmed}` or `{}`, `{"error": text}` with yt-dlp's `ERROR:` lines for `classify()`, or `{"cancelled": true}`. Each event is a JSON string passed to `listener.event` (a public `EventSink` class, so Chaquopy can call it). Only a bug in the bridge raises. This avoids parsing Chaquopy's exception text.
+- **yt-dlp reports errors and goes on.** Its command-line default (`ignoreerrors='only_download'`) makes `extract_info` return `None` and `download` return 1, without raising. The bridge keeps the logger's error lines and returns them.
+- **Cancel** is an `AtomicBoolean`. The progress and postprocessor hooks check it, and so does the logger, so a probe stops too. The Kotlin side sets it when the caller is cancelled and waits until yt-dlp has stopped.
+- **Finished files** come from a postprocessor that runs `after_move` (yt-dlp's `post_hooks` option is listed as deprecated).
+- **The link goes last, after `--`.** `core.downloadArgs` puts it first; the adapter moves it.
+- **Tests:** `src/test/python/test_bridge.py` (pytest, 9 tests) runs the bridge on desktop Python against a local HTTP server, with a config file that would turn every download into a dry run, to show it is ignored. `BridgeTest` (JVM) checks the argv and the JSON parsing. `YtDlpTest` (instrumented, 3 tests, passed on the Android 17 emulator) probes, downloads from the saved info, fails on a 404, and stops on cancel, against a local server. On Android, `InetAddress.getLoopbackAddress()` is `::1`, so the test server binds `127.0.0.1` by name.
+- `fetch.sh` puts the pinned yt-dlp in the module's assets. The app copies it to `filesDir` once per install or update; Python imports it from there.
 
 **Speed and memory:**
 - **Warm start.** `Python.start()` plus `import yt_dlp` takes about a second. It runs on a background thread when the app starts, and again on a share intent, before the first screen needs it. A probe never pays it on the UI path.

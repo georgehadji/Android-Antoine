@@ -36,6 +36,13 @@ class BridgeTest {
     }
 
     @Test
+    fun `a playlist downloads by its link, since its info file has no entries`() {
+        val argv = downloadArgv(request.copy(url = "https://a/list", infoJsonPath = "/work/info.json", playlist = true), "/out", tools)
+        assertEquals(listOf("--", "https://a/list"), argv.takeLast(2))
+        assertEquals(false, "--load-info-json" in argv)
+    }
+
+    @Test
     fun `events become download events or probe status`() {
         assertEquals(
             Bridged.Event(DownloadEvent.Progress(1024, 2048, 51.5, item = 2, items = 3)),

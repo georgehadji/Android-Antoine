@@ -5,11 +5,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.Waiting
 import antoine.core.Failure
+import antoine.core.clip.Clip
 import antoine.core.flow.DownloadRequest
 import antoine.core.flow.Event
 import antoine.core.flow.FlowState
@@ -17,6 +19,7 @@ import antoine.core.flow.InputWarning
 import antoine.core.flow.Phase
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
+import antoine.core.ytdlp.PlaylistEntry
 import antoine.core.ytdlp.VideoInfo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -31,7 +34,8 @@ class ScreensTest {
     private var input = ""
     private var retries = 0
     private var allowed = 0
-    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ })
+    private var signIns = 0
+    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ }, { signIns++ })
 
     private val video = Choice(ChoiceKind.Video, listOf("-f", "18"), height = 360, approxBytes = 29e6)
     private val audio = Choice(ChoiceKind.Audio, listOf("-x"))
@@ -82,9 +86,42 @@ class ScreensTest {
         show(FlowState(phase = Phase.Error(Failure.BotCheck)))
         rule.onNodeWithText("Couldn’t get that video").assertExists()
         rule.onNodeWithText("YouTube is asking", substring = true).assertExists()
+        rule.onNodeWithText("Sign in to YouTube").performClick()
+        assertEquals(1, signIns)
         rule.onNodeWithText("Try again").performClick()
         rule.onNodeWithText("Back").performClick()
         assertEquals(1, retries)
         assertEquals(listOf<Event>(Event.Back), events)
+    }
+
+    @Test
+    fun aPlaylistSendsOnlyTheTickedVideos() {
+        val list = VideoInfo(type = "playlist", title = "A list", entries = listOf(PlaylistEntry("One"), PlaylistEntry("Two"), PlaylistEntry("Three")))
+        show(FlowState(phase = Phase.Picking, url = "https://a", info = list, choices = listOf(video, audio)))
+        rule.onNodeWithText("Videos · 3 of 3").assertExists()
+        rule.onNodeWithText("Two").performClick()
+        rule.onNodeWithText("Download").performScrollTo().performClick()
+        assertEquals(listOf(Event.Pick(0, items = listOf(1, 3))), events)
+
+        rule.onNodeWithText("Select all").performScrollTo().performClick()
+        rule.onNodeWithText("Select none").performClick()
+        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Tick at least one video.").assertExists()
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun aClipIsCheckedBeforeItIsSent() {
+        show(FlowState(phase = Phase.Picking, url = "https://a", info = VideoInfo(title = "A video", duration = 300.0), choices = listOf(video, audio)))
+        rule.onNodeWithText("Start").performScrollTo().performTextInput("1:20")
+        rule.onNodeWithText("End").performTextInput("0:30")
+        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("The end must come after the start.").assertExists()
+        assertEquals(emptyList<Event>(), events)
+
+        rule.onNodeWithText("End").performTextClearance()
+        rule.onNodeWithText("End").performTextInput("2:05")
+        rule.onNodeWithText("Download").performScrollTo().performClick()
+        assertEquals(listOf(Event.Pick(0, clip = Clip(80.0, 125.0))), events)
     }
 }

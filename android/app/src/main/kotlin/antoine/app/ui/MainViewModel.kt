@@ -42,6 +42,8 @@ class MainViewModel(
     private val onHistory: (List<String>) -> Unit,
     /** Starts the job service; false when Android refused (the app is not on screen). */
     private val startWork: () -> Boolean,
+    /** The signed-in cookies file, or null. */
+    private val cookies: () -> String? = { null },
 ) : ViewModel() {
     private val state = MutableStateFlow(FlowState(history = history))
     val flow: StateFlow<FlowState> = state.asStateFlow()
@@ -152,7 +154,7 @@ class MainViewModel(
     }
 
     private suspend fun probed(run: Int, url: String): Event = try {
-        val result = source.probe(url, cookies = null) { status ->
+        val result = source.probe(url, cookies()) { status ->
             // the probe reports from yt-dlp's thread
             viewModelScope.launch { onEvent(Event.ProbeStatus(run, status)) }
         }

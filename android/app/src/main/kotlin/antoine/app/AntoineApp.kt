@@ -50,6 +50,7 @@ class AppGraph(context: Context) {
     val ytdlp = YtDlp(context, infoDir)
     val settings = Settings(context)
     val connection = ConnectionMonitor(context).connection
+    val cookies = Cookies(context)
 
     // filesDir, not the cache: Android may clear the cache mid-download, or delete a .part kept for Retry
     val runner = JobRunner(
@@ -59,6 +60,7 @@ class AppGraph(context: Context) {
         File(context.filesDir, "work"),
         connection = connection,
         mobileData = settings.mobileData,
+        cookies = cookies::path,
     )
 
     /**

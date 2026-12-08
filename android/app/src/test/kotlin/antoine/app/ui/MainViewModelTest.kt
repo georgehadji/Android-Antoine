@@ -41,6 +41,7 @@ class MainViewModelTest {
     private val saved = SavedStateHandle()
     private var history = emptyList<String>()
     private var starts = 0
+    private var cookies: String? = null
     private val link = "https://www.youtube.com/watch?v=abc"
     private val info = VideoInfo(title = "A video")
 
@@ -54,7 +55,7 @@ class MainViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun model(state: SavedStateHandle = saved) =
-        MainViewModel(state, source, jobs, history, { history = it }) { starts++; true }
+        MainViewModel(state, source, jobs, history, { history = it }, startWork = { starts++; true }, cookies = { cookies })
 
     /** What Android hands a new process: the same keys and values. */
     private fun afterDeath() = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
@@ -168,10 +169,22 @@ class MainViewModelTest {
         assertEquals(1, source.probes)
     }
 
+    @Test
+    fun `a probe reads the cookies file at the time it starts`() {
+        val model = model()
+        model.onEvent(Event.Submit(link))
+        assertNull(source.cookies)
+        model.onEvent(Event.Back)
+        cookies = "/files/cookies.txt"
+        model.onEvent(Event.Submit(link))
+        assertEquals("/files/cookies.txt", source.cookies)
+    }
+
     private class FakeSource : MediaSource {
         var answer = CompletableDeferred<Probe>()
         var cancelled = false
         var probes = 0
+        var cookies: String? = null
         private var onStatus: ((String) -> Unit)? = null
 
         fun status(text: String) = onStatus!!(text)
@@ -183,6 +196,7 @@ class MainViewModelTest {
 
         override suspend fun probe(url: String, cookies: String?, onStatus: (String) -> Unit): Probe {
             probes++
+            this.cookies = cookies
             this.onStatus = onStatus
             try {
                 return answer.await()

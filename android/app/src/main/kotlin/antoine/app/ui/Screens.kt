@@ -11,36 +11,32 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +49,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -61,10 +56,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import antoine.app.AppGraph
 import antoine.app.Job
-import antoine.app.JobRepository
 import antoine.app.JobState
 import antoine.app.R
+import antoine.app.SignInActivity
 import antoine.app.Waiting
 import antoine.core.Failure
 import antoine.core.SavedFile
@@ -89,42 +85,63 @@ class Actions(
     val onInput: (String) -> Unit,
     val onRetry: () -> Unit,
     val onAllowMobileData: () -> Unit,
+    val onSignIn: () -> Unit = {},
+    val onSettings: () -> Unit = {},
 )
 
 /** The one screen: the phase decides what shows, as in the desktop's App.tsx (docs/ANDROID-PLAN.md §3.7). */
 @OptIn(FlowPreview::class)
 @Composable
-fun MainScreen(model: MainViewModel, jobs: JobRepository) {
+fun MainScreen(model: MainViewModel, graph: AppGraph) {
+    val context = LocalContext.current
     val state by model.flow.collectAsStateWithLifecycle()
     val id by model.jobId.collectAsStateWithLifecycle()
     val refused by model.startRefused.collectAsStateWithLifecycle()
     // progress reaches the screen 4 times a second at most
-    val sampled = remember(jobs) { jobs.jobs.sample(250.milliseconds) }
-    val list by sampled.collectAsStateWithLifecycle(jobs.jobs.value)
+    val sampled = remember(graph) { graph.jobs.jobs.sample(250.milliseconds) }
+    val list by sampled.collectAsStateWithLifecycle(graph.jobs.jobs.value)
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
+    if (settings) {
+        val mobileData by graph.settings.mobileData.collectAsStateWithLifecycle()
+        val signedIn by graph.cookies.signedIn.collectAsStateWithLifecycle()
+        BackHandler { settings = false }
+        SettingsScreen(mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut) { settings = false }
+        return
+    }
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
     BackHandler(enabled = state.phase !is Phase.Input && state.phase !is Phase.Downloading) { model.onEvent(Event.Back) }
-    Screen(state, list.find { it.id == id }, refused, Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData))
+    val actions = Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData, signIn) { settings = true }
+    Screen(state, list.find { it.id == id }, refused, actions)
 }
 
 /** Stateless, for previews and UI tests. */
 @Composable
 fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions) {
+    val res = LocalContext.current.resources
+    // a playlist's rows are list items; every other phase is one item
+    val form = if (state.phase == Phase.Picking) rememberPickForm(state) else null
     Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+        LazyColumn(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+            contentPadding = PaddingValues(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            when (val phase = state.phase) {
-                is Phase.Input -> InputPane(state, phase, actions)
-                is Phase.Probing -> ProbingPane(phase, actions)
-                Phase.Picking -> PickingPane(state, actions)
-                is Phase.Downloading -> DownloadingPane(state, job, refused, actions)
-                is Phase.Done -> DonePane(phase, actions)
-                is Phase.Error -> ErrorPane(phase, actions)
+            if (form != null) {
+                picking(state, form, onDownload = { pickEvent(state, form, res)?.let(actions.onEvent) }, onBack = { actions.onEvent(Event.Back) })
+            } else {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        when (val phase = state.phase) {
+                            is Phase.Input -> InputPane(state, phase, actions)
+                            is Phase.Probing -> ProbingPane(phase, actions)
+                            is Phase.Downloading -> DownloadingPane(state, job, refused, actions)
+                            is Phase.Done -> DonePane(phase, actions)
+                            is Phase.Error -> ErrorPane(phase, actions)
+                            Phase.Picking -> Unit
+                        }
+                    }
+                }
             }
         }
     }
@@ -162,6 +179,7 @@ private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
             }
         }) { Text(stringResource(R.string.paste)) }
         Button(onClick = submit) { Text(stringResource(R.string.go)) }
+        TextButton(onClick = actions.onSettings) { Text(stringResource(R.string.settings)) }
     }
     if (state.history.isNotEmpty()) {
         Text(stringResource(R.string.recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
@@ -181,47 +199,7 @@ private fun ProbingPane(phase: Phase.Probing, actions: Actions) {
 }
 
 @Composable
-private fun PickingPane(state: FlowState, actions: Actions) {
-    val info = state.info ?: return
-    var selected by rememberSaveable(state.url) { mutableIntStateOf(0) }
-    info.thumbnail?.let { Thumbnail(it) }
-    Text(info.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-    val count = info.entries?.size
-    val detail = listOfNotNull(
-        count?.let { stringResource(R.string.playlist_count, it) } ?: info.uploader,
-        info.duration?.takeIf { count == null }?.let(::formatDuration),
-    )
-    if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-
-    Column(Modifier.selectableGroup()) {
-        for ((kind, label) in listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio)) {
-            val rows = state.choices.withIndex().filter { it.value.kind == kind }
-            if (rows.isEmpty()) continue
-            Text(stringResource(label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-            for ((index, choice) in rows) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        // 48 dp touch targets (plan §7.3)
-                        .heightIn(min = 48.dp)
-                        .selectable(selected = index == selected, onClick = { selected = index }, role = Role.RadioButton),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    RadioButton(selected = index == selected, onClick = null)
-                    Text(choiceLabel(choice), modifier = Modifier.weight(1f))
-                    // the top choice is the best a format offered by name, as on the desktop
-                    if (index == 0 && choice.height != null) Text(stringResource(R.string.best), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-    }
-    Button(onClick = { actions.onEvent(Event.Pick(selected)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.download)) }
-    OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.back)) }
-}
-
-@Composable
-private fun Thumbnail(url: String) {
+internal fun Thumbnail(url: String) {
     val width = with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.roundToPx() }
     val bitmap by produceState<Bitmap?>(null, url) { value = withContext(Dispatchers.IO) { Thumbnails.load(url, width) } }
     bitmap?.let {
@@ -236,7 +214,7 @@ private fun Thumbnail(url: String) {
 }
 
 @Composable
-private fun choiceLabel(choice: Choice): String {
+internal fun choiceLabel(choice: Choice): String {
     val name = when {
         choice.kind == ChoiceKind.Audio -> stringResource(R.string.mp3)
         choice.height != null -> "${choice.height}p"
@@ -306,6 +284,8 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
 private fun ErrorPane(phase: Phase.Error, actions: Actions) {
     Title(stringResource(R.string.error_title))
     Text(failureText(phase.failure), style = MaterialTheme.typography.bodyLarge)
+    // signed in, YouTube trusts the request; then Try again
+    if (phase.failure == Failure.BotCheck) Button(onClick = actions.onSignIn) { Text(stringResource(R.string.sign_in)) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = actions.onRetry) { Text(stringResource(R.string.try_again)) }
         OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.back)) }

@@ -1,6 +1,6 @@
 # Antoine for Android: architecture and build plan
 
-Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator, and the arm64 files ran on a phone in step 3. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike, `android/spike`) is done, on emulators and on an arm64 phone: yt-dlp, our ffmpeg and QuickJS-NG downloaded and merged a YouTube video and an mp3 (results in §3.3). On the phone, a foreground service kept the jobs running with the screen off, and the WebView sign-in worked. A targetSdk 37 build ran on Android 17. Step 5 is built. Built: the `ytdlp` module with `YtDlpUpdater` (§3.3), the `tools` module (§3.2), and in `app` the job list, the runner, the saver, the foreground service, waiting for network and the mobile-data setting (§3.6). Its two checks passed on the Android 17 emulator and on the arm64 phone: a job ran with the screen off and saved to Downloads, and a job killed mid-download showed as interrupted and resumed on Retry. Airplane mode, Wi-Fi only and the updater also passed on the phone. Step 6 is built (§3.7): the Compose screen, the share entry and saved state. It passed on the Android 17 emulator and on the phone: a video shared from the YouTube app saved as an mp4 to Download/Antoine, and the screen came back after `adb shell am kill`. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
+Status: plan. Step 1 (the shared fixtures in `fixtures/`) is done. Step 2 (the native builds in `android/tools`) is done, and the x86_64 files ran on a 16 KB-page emulator, and the arm64 files ran on a phone in step 3. Step 4 (the `core` module in `android/core`) is done: 122 tests pass on the JVM against the shared fixtures. Step 3 (the Python spike, `android/spike`) is done, on emulators and on an arm64 phone: yt-dlp, our ffmpeg and QuickJS-NG downloaded and merged a YouTube video and an mp3 (results in §3.3). On the phone, a foreground service kept the jobs running with the screen off, and the WebView sign-in worked. A targetSdk 37 build ran on Android 17. Step 5 is built. Built: the `ytdlp` module with `YtDlpUpdater` (§3.3), the `tools` module (§3.2), and in `app` the job list, the runner, the saver, the foreground service, waiting for network and the mobile-data setting (§3.6). Its two checks passed on the Android 17 emulator and on the arm64 phone: a job ran with the screen off and saved to Downloads, and a job killed mid-download showed as interrupted and resumed on Retry. Airplane mode, Wi-Fi only and the updater also passed on the phone. Step 6 is built (§3.7): the Compose screen, the share entry and saved state. It passed on the Android 17 emulator and on the phone: a video shared from the YouTube app saved as an mp4 to Download/Antoine, and the screen came back after `adb shell am kill`. Step 7 is built (§3.7): the playlist checklist, the clip fields, the YouTube sign-in and a Settings screen. On the phone, two ticked videos of a 13-video playlist saved as mp3s, a 0:05–0:12 clip saved as a 7.0 s mp4, and a sign-in with Google's 2-step check saved the cookies. A download then used them: yt-dlp wrote the file back, still owner-only. Written 2026-12-06. It builds on [ANDROID-RESEARCH.md](ANDROID-RESEARCH.md) and turns its recommendation into modules, designs and steps. Revised the same day after a production-readiness review: see §0 point 4 and §7. Transcription was then dropped from the first version: see §0 point 5.
 
 ## 0. Changes from the research
 
@@ -573,7 +573,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - A restored `Downloading` phase reads its job from `JobRepository`, which is saved to disk (§3.6).
 - Tested with "Don't keep activities" and `adb shell am kill`.
 
-**Navigation:** Navigation Compose with type-safe routes. There are three destinations: `Main`, `Settings` and `SignIn`. Inside `Main`, the `Phase` decides what shows, as in desktop `App.tsx`. The phases are not routes, so Back is one rule: `Event.Back`.
+**Navigation:** one activity screen with a Settings state, and `SignInActivity` (step 7 dropped the routes). Inside `Main`, the `Phase` decides what shows, as in desktop `App.tsx`. The phases are not routes, so Back is one rule: `Event.Back`.
 
 **Screens** follow the desktop's (`desktop/src/renderer/screens.tsx`):
 - **Input:** a link field, a Paste button, and recent links from history.
@@ -603,13 +603,24 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - `MainViewModel` runs core's effects. A download is a job the screen follows, not one it owns: Back on the download screen leaves the app and the job goes on.
 - `SavedStateHandle` keeps the link, the phase and the job id. A restored Picking phase probes again. A restored download screen follows its job. With no saved state, a fresh start shows a job still running.
 - History lives in the `settings` SharedPreferences, not DataStore. Ten links are too few to need DataStore.
-- One screen, no Navigation Compose yet. `Settings` and `SignIn` come in step 7, and the routes with them.
+- One screen, no Navigation Compose yet. `Settings` and `SignIn` come in step 7.
 - Picking shows the choices only. The playlist checklist and the clip fields are step 7.
 - `DebugActivity` moved to the debug build's manifest, for adb.
 - Compose 1.13 needs compileSdk 37.1 or later. The app compiles against 37.2; targetSdk stays 37.
 - Tests: 9 JVM tests for the view model, with a fake `MediaSource`, a real `JobRepository` and a `SavedStateHandle` copied as Android restores it. 5 Compose tests of the stateless `Screen` with fake actions. The accessibility checks are not on yet.
 - On the emulator: a link shared to the app, picking, an mp4 and an mp3 saved, Share and the history. The Picking and Done screens came back after `adb shell am kill`.
 - `am kill` does nothing while a download runs: the foreground service keeps the process. The JVM test covers a download screen restored after a real process death.
+
+**Built in step 7** (`app/ui`, `app/SignIn.kt`):
+- Settings is a screen state in `MainScreen`, not a Navigation Compose route. Sign-in is its own activity, `SignInActivity`. With one screen and one activity, routes add nothing yet.
+- The picking screen is a `LazyColumn`, so a long playlist builds only the rows on screen. All videos start ticked. All ticked sends no `--playlist-items`; some ticked sends their numbers.
+- A playlist probe returns its entries from `sanitize_info(info)`, as `-J` prints them. The saved info file is cleaned with `sanitize_info(info, True)`, which drops `entries`. So a playlist downloads by its link, not from the info file.
+- Clips cut at keyframes on Android. Our ffmpeg has no video encoder, so `--force-keyframes-at-cuts` cannot run. `DownloadOptions.exactCuts` is false on Android, and the screen says a clip can start a few seconds early.
+- The bridge sets `FFmpegPostProcessor._ffmpeg_location` as yt-dlp's `main()` does. Without it, `FFmpegFD.available()` ignores `--ffmpeg-location` and a clip fails with "ffmpeg is not installed".
+- Cookies: `Cookies` writes a Netscape file to `noBackupFilesDir` once YouTube's `SAPISID` is set. Every probe and download reads the file at the time it starts. Sign out deletes the file, the WebView's cookies and its storage.
+- `SignInActivity` keeps the WebView on https Google and YouTube hosts. Google country domains are skipped, and the WebView goes to YouTube instead. On the phone, Google went to `accounts.google.gr` after its 2-step check; cancelled alone, the page stopped there and the screen stayed open. Other links open in the browser. Logs name the host only. The window has `FLAG_SECURE`.
+- The error screen for `BotCheck` has a "Sign in to YouTube" button.
+- Tests: 3 JVM tests for the cookies file and the routing, a view model test for the cookies path, 2 more Compose tests (the playlist ticks, the clip checks), 2 more bridge tests (a playlist probe from a local RSS feed, the ffmpeg location).
 
 ### 3.8 `app/share` and settings
 

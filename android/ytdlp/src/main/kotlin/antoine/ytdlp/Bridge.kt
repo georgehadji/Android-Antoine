@@ -33,13 +33,16 @@ internal fun downloadArgv(request: DownloadRequest, outDir: String, tools: List<
             url = request.url,
             choice = request.choice,
             outDir = outDir,
-            infoJsonPath = request.infoJsonPath,
+            // yt-dlp drops a playlist's entries when it loads an info file, so a playlist goes by its link
+            infoJsonPath = request.infoJsonPath.takeUnless { request.playlist },
             playlist = request.playlist,
             items = request.items,
             clip = request.clip,
+            // our ffmpeg copies video and has no encoder to re-cut it
+            exactCuts = false,
         ),
     )
-    if (request.infoJsonPath != null) return args + tools
+    if (args.first() == "--load-info-json") return args + tools
     // core puts the link first; it goes last, after "--", so a link can never be read as an option
     check(args.first() == request.url) { "downloadArgs no longer starts with the link" }
     return args.drop(1) + tools + listOf("--", request.url)

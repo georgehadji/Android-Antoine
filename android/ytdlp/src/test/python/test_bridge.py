@@ -58,6 +58,12 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def server(tmp_path_factory):
     root = tmp_path_factory.mktemp("site")
     (root / "clip.mp4").write_bytes(os.urandom(SIZE))
+    # yt-dlp's generic extractor reads an RSS feed as a playlist
+    (root / "feed.rss").write_text(
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>feed</title>'
+        + "".join(f"<item><title>Video {n}</title><link>http://127.0.0.1/{n}.mp4</link></item>" for n in (1, 2))
+        + "</channel></rss>"
+    )
     handler = functools.partial(QuietHandler, directory=str(root))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -95,6 +101,24 @@ def test_probe_saves_the_full_info_and_returns_only_what_core_reads(server, tmp_
     assert full["webpage_url"] == f"{server}/clip.mp4"
     assert not Path(info_path + ".tmp").exists()
     assert listener.of("status"), "the extractor's steps reach the Probing screen"
+
+
+def test_a_playlist_probe_lists_its_videos(server, tmp_path):
+    result = json.loads(
+        bridge.probe(["--no-playlist", "--flat-playlist", "--", f"{server}/feed.rss"], "", str(tmp_path / "info.json"), Listener(), Cancel())
+    )
+    assert result["info"]["_type"] == "playlist"
+    assert [e["title"] for e in result["info"]["entries"]] == ["Video 1", "Video 2"]
+
+
+def test_the_ffmpeg_location_reaches_the_clip_check(tmp_path):
+    # FFmpegFD.available(), which allows a clip, reads only what yt-dlp's main() would have set
+    from yt_dlp.postprocessor import FFmpegPostProcessor
+
+    seen = json.loads(bridge._run(["--ffmpeg-location", "/lib/libffmpeg.so"], "", Listener(), Cancel(),
+                                  lambda ydl, parsed, log: {"location": FFmpegPostProcessor._ffmpeg_location.get()}))
+    assert seen == {"location": "/lib/libffmpeg.so"}
+    assert FFmpegPostProcessor._ffmpeg_location.get() is None
 
 
 def test_download_from_a_link_reports_progress_and_the_file(server, tmp_path):

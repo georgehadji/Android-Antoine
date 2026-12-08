@@ -24,9 +24,15 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val graph = graph
-                MainViewModel(createSavedStateHandle(), graph.ytdlp, graph.jobs, graph.settings.history, graph.settings::setHistory) {
-                    graph.startWork(application)
-                }
+                MainViewModel(
+                    createSavedStateHandle(),
+                    graph.ytdlp,
+                    graph.jobs,
+                    graph.settings.history,
+                    graph.settings::setHistory,
+                    startWork = { graph.startWork(application) },
+                    cookies = graph.cookies::path,
+                )
             }
         }
     }
@@ -36,7 +42,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { AntoineTheme { MainScreen(model, graph.jobs) } }
+        setContent { AntoineTheme { MainScreen(model, graph) } }
         // a recreated activity already handled its intent; the saved state has what came of it
         if (savedInstanceState == null) {
             shared(intent)?.let(model::share)

@@ -58,4 +58,29 @@
     <string name="failure_network">Couldn’t connect. Check your connection and try again.</string>
     <string name="failure_tool">Something went wrong.</string>
     <string name="notifications_off">Notifications are off, so progress and “done” only show here.</string>
+    <!-- step 7: playlists, clips, sign-in and settings -->
+    <string name="videos_ticked">Videos · %1$d of %2$d</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Select none</string>
+    <string name="video_n">Video %1$d</string>
+    <string name="tick_one">Tick at least one video.</string>
+    <string name="only_part">Only part</string>
+    <string name="clip_start">Start</string>
+    <string name="clip_end">End</string>
+    <string name="clip_end_hint">end</string>
+    <string name="clip_note">Cuts land on the nearest keyframe, so a clip can start a few seconds early.</string>
+    <string name="clip_start_not_time">“%1$s” isn’t a time. Use minutes:seconds, like 1:20.</string>
+    <string name="clip_end_not_time">“%1$s” isn’t a time. Use minutes:seconds, like 2:05.</string>
+    <string name="clip_end_before_start">The end must come after the start.</string>
+    <string name="clip_past_end">The video is only %1$s long.</string>
+    <string name="settings">Settings</string>
+    <string name="mobile_data_title">Downloads on mobile data</string>
+    <string name="mobile_data_ask">Ask for downloads over 100 MB</string>
+    <string name="mobile_data_always">Always</string>
+    <string name="mobile_data_wifi">Wi-Fi only</string>
+    <string name="youtube_account">YouTube account</string>
+    <string name="signed_in">Signed in. Downloads from YouTube use your account.</string>
+    <string name="signed_out">Not signed in. Sign in only if YouTube asks you to prove you aren’t a bot.</string>
+    <string name="sign_in">Sign in to YouTube</string>
+    <string name="sign_out">Sign out</string>
 </resources>

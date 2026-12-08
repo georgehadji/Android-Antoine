@@ -33,6 +33,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Google's sign-in for YouTube in a WebView (plan §3.5) -->
+        <activity
+            android:name=".SignInActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
         <service
             android:name=".WorkService"
             android:exported="false"

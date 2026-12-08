@@ -45,6 +45,8 @@ class JobRunner(
     private val stallLimit: Duration = 2.minutes,
     private val connection: StateFlow<Connection> = MutableStateFlow(Connection.Unmetered),
     private val mobileData: StateFlow<MobileData> = MutableStateFlow(MobileData.Always),
+    /** The signed-in cookies file's path, read at each attempt; null when signed out. */
+    private val cookies: () -> String? = { null },
 ) {
     /**
      * Returns when the job is Done, Failed or Cancelled. The job stops early when it leaves Running: the user
@@ -156,7 +158,7 @@ class JobRunner(
             }
         }
         try {
-            source.download(job.request, dir.path, cookies = null).collect { event ->
+            source.download(job.request, dir.path, cookies()).collect { event ->
                 // a postprocessor (an mp3 encode, a merge) says nothing until it ends, however long it takes
                 last.set(if (event is DownloadEvent.Processing) 0L else System.nanoTime())
                 when (event) {

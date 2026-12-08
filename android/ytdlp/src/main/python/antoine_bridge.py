@@ -13,7 +13,7 @@ import json
 import os
 
 import yt_dlp
-from yt_dlp.postprocessor import PostProcessor
+from yt_dlp.postprocessor import FFmpegPostProcessor, PostProcessor
 from yt_dlp.utils import DownloadCancelled, DownloadError
 
 # never read a config file or load plugin code from a folder, whatever the argv says
@@ -33,13 +33,13 @@ def probe(argv, cookies, info_path, listener, cancel):
         info = ydl.extract_info(parsed.urls[0], download=False)
         if info is None:
             return _error(log)
-        # cleaned as -J prints it; the download's sanitize_info drops the same keys
-        info = ydl.sanitize_info(info, True)
+        # the file is cleaned as --load-info-json cleans it; a playlist's entries go with that cleaning, so the
+        # screen's list comes from the info as -J prints it, and a playlist downloads by its link (Bridge.kt)
         temp = info_path + ".tmp"
         with open(temp, "w", encoding="utf8") as f:
-            json.dump(info, f)
+            json.dump(ydl.sanitize_info(info, True), f)
         os.replace(temp, info_path)
-        return {"info": trim(info)}
+        return {"info": trim(ydl.sanitize_info(info))}
 
     return _run(argv, cookies, listener, cancel, run)
 
@@ -142,6 +142,8 @@ def _run(argv, cookies, listener, cancel, body):
         # a stalled connection must end, or no hook runs and a cancel is never seen
         opts["socket_timeout"] = 30
     log = opts["logger"] = Log(_emitter(listener), cancel)
+    # yt-dlp's main() sets this; FFmpegFD.available() reads only it, so without it a clip fails with "ffmpeg is not installed"
+    location = FFmpegPostProcessor._ffmpeg_location.set(opts.get("ffmpeg_location"))
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = body(ydl, parsed, log)
@@ -150,6 +152,7 @@ def _run(argv, cookies, listener, cancel, body):
     except DownloadError as e:
         result = {"error": str(e)}
     finally:
+        FFmpegPostProcessor._ffmpeg_location.reset(location)
         gc.collect()
     return json.dumps(result)
 

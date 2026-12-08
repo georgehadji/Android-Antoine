@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -110,10 +111,14 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
-    val report = { context.startActivity(graph.diagnostics.shareIntent()) }
+    val scope = rememberCoroutineScope()
+    // the report and the check read exit traces and files, so they stay off the main thread
+    val report: () -> Unit = { scope.launch { context.startActivity(withContext(Dispatchers.IO) { graph.diagnostics.shareIntent() }) } }
     // the first start shows the fair-use note; a start after a crash offers the report
     var note by rememberSaveable { mutableStateOf(!graph.settings.noteSeen) }
-    var stopped by rememberSaveable { mutableStateOf(graph.diagnostics.stoppedUnexpectedly()) }
+    // null until checked
+    var stopped by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { if (stopped == null) stopped = withContext(Dispatchers.IO) { graph.diagnostics.stoppedUnexpectedly() } }
     if (note) {
         AlertDialog(
             onDismissRequest = {},
@@ -121,7 +126,7 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
             text = { Text(stringResource(R.string.fair_use)) },
             confirmButton = { TextButton(onClick = { graph.settings.noteSeen = true; note = false }) { Text(stringResource(R.string.ok)) } },
         )
-    } else if (stopped) {
+    } else if (stopped == true) {
         val close = { graph.diagnostics.markSeen(); stopped = false }
         AlertDialog(
             onDismissRequest = close,
@@ -388,7 +393,7 @@ private fun share(context: Context, file: SavedFile) {
     start(context, Intent.createChooser(send, null))
 }
 
-private fun start(context: Context, intent: Intent) {
+internal fun start(context: Context, intent: Intent) {
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {

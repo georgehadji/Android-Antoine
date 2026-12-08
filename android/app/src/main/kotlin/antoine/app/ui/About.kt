@@ -1,5 +1,7 @@
 package antoine.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,7 +67,8 @@ fun AboutScreen(onClose: () -> Unit) {
             for ((name, licence, url) in PARTS) {
                 Text(buildAnnotatedString {
                     append("$name · $licence\n")
-                    withLink(LinkAnnotation.Url(url, link)) { append(url) }
+                    // start() survives a phone with no browser; Compose's default handler crashes there
+                    withLink(LinkAnnotation.Url(url, link) { start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { append(url) }
                 }, style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedButton(onClick = onClose) { Text(stringResource(R.string.back)) }

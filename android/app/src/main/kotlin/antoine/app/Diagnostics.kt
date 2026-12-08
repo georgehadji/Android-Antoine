@@ -1,6 +1,7 @@
 package antoine.app
 
 import android.app.ActivityManager
+import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
@@ -24,10 +25,11 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             try {
                 crashFile.writeText("${Instant.now()} on ${thread.name}\n${e.stackTraceToString().take(TRACE_MAX)}")
-            } catch (_: IOException) {
-                // a full disk: the exit reason still says it was a crash
+            } catch (_: Throwable) {
+                // a full disk, or out of memory again: the exit reason still says it was a crash
+            } finally {
+                previous?.uncaughtException(thread, e)
             }
-            previous?.uncaughtException(thread, e)
         }
     }
 
@@ -39,7 +41,7 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
             return false
         }
         val seen = prefs.getLong(SEEN, 0)
-        return crashFile.lastModified() > seen || exits().any { it.timestamp > seen && it.reason in UNEXPECTED }
+        return crashFile.lastModified() > seen || exits().any { it.timestamp > seen && unexpected(it) }
     }
 
     fun markSeen() = prefs.edit().putLong(SEEN, System.currentTimeMillis()).apply()
@@ -94,10 +96,16 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
             ApplicationExitInfo.REASON_CRASH,
             ApplicationExitInfo.REASON_CRASH_NATIVE,
             ApplicationExitInfo.REASON_ANR,
-            ApplicationExitInfo.REASON_LOW_MEMORY,
             ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE,
             ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
         )
+
+        /**
+         * A crash, or a memory kill while the user could see the app or a download ran. Android kills cached apps
+         * in the background for memory all the time; that is no fault and owes no report.
+         */
+        fun unexpected(exit: ApplicationExitInfo) = exit.reason in UNEXPECTED ||
+            (exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY && exit.importance <= RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE)
 
         fun reasonName(reason: Int) = when (reason) {
             ApplicationExitInfo.REASON_CRASH -> "Java crash"

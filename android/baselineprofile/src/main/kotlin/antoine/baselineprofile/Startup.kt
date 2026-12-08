@@ -1,5 +1,6 @@
 package antoine.baselineprofile
 
+import android.os.ParcelFileDescriptor
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.StartupMode
@@ -23,7 +24,9 @@ private const val WAIT_MS = 10_000L
  * talks to profileinstaller by broadcast. Other phones don't know the op and ignore it.
  */
 private fun allowAutostart() {
-    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cmd appops set $PACKAGE 10008 allow").close()
+    // the command runs asynchronously: read to its end so it is done before the benchmark starts
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cmd appops set $PACKAGE 10008 allow")
+        .let { ParcelFileDescriptor.AutoCloseInputStream(it) }.use { it.readBytes() }
 }
 
 /** A cold start to the Input screen, then Settings and back: the paths every user takes (§6). */

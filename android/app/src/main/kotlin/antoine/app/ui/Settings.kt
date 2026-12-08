@@ -39,6 +39,8 @@ fun SettingsScreen(
     onMobileData: (MobileData) -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onReport: () -> Unit,
+    onAbout: () -> Unit,
     onClose: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize()) {
@@ -79,6 +81,10 @@ fun SettingsScreen(
                 Text(stringResource(R.string.signed_out))
                 Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
             }
+            Text(stringResource(R.string.help_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.report_hint))
+            OutlinedButton(onClick = onReport) { Text(stringResource(R.string.report)) }
+            OutlinedButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
             OutlinedButton(onClick = onClose) { Text(stringResource(R.string.back)) }
         }
     }

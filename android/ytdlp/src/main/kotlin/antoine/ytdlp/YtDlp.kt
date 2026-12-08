@@ -39,6 +39,9 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
     @Volatile
     private var loaded: File? = null
 
+    /** The version Python imported, or null before [warm]. For the diagnostics report. */
+    fun version(): String? = loaded?.let(YtDlpUpdater::versionOf)
+
     /** Starts Python and imports yt-dlp: about a second. Call it off the main thread when the app starts. */
     fun warm() {
         bridge

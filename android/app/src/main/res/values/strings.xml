@@ -90,4 +90,19 @@
         <item quantity="one">Saved %1$d file</item>
         <item quantity="other">Saved %1$d files</item>
     </plurals>
+    <string name="about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="fair_use_title">Use it fairly</string>
+    <string name="fair_use">Download only what you have the right to keep: your own videos, ones under a free licence, or ones the site lets you save. Respect each site’s terms and the people who made the video.</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy">Antoine connects only to the sites you download from, to GitHub for yt-dlp and app updates, and to Google when you sign in to YouTube. It collects nothing and sends nothing about you.</string>
+    <string name="licences_title">Open-source parts</string>
+    <string name="help_title">Help</string>
+    <string name="report_hint">A report lists the app and Android versions and why the app last stopped. You see it before you send it, and you choose where it goes.</string>
+    <string name="report">Report a problem</string>
+    <string name="stopped_title">Antoine stopped unexpectedly</string>
+    <string name="stopped_text">A report can help fix it. You see it before you send it.</string>
+    <string name="share_report">Share report</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
 </resources>

@@ -83,7 +83,13 @@ class Settings(context: Context) {
         prefs.edit().putString(HISTORY, Json.encodeToString(links)).apply()
     }
 
+    /** The fair-use note shows once, at the first start. */
+    var noteSeen: Boolean
+        get() = prefs.getBoolean(NOTE_SEEN, false)
+        set(value) = prefs.edit().putBoolean(NOTE_SEEN, value).apply()
+
     private companion object {
+        const val NOTE_SEEN = "note_seen"
         const val MOBILE_DATA = "mobile_data"
         const val HISTORY = "history"
     }

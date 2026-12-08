@@ -17,6 +17,7 @@ class AntoineApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        graph.diagnostics.install()
         getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_RUNNING, getString(R.string.channel_running), NotificationManager.IMPORTANCE_LOW),
@@ -51,6 +52,7 @@ class AppGraph(context: Context) {
     val settings = Settings(context)
     val connection = ConnectionMonitor(context).connection
     val cookies = Cookies(context)
+    val diagnostics = Diagnostics(context) { ytdlp.version() }
 
     // filesDir, not the cache: Android may clear the cache mid-download, or delete a .part kept for Retry
     val runner = JobRunner(

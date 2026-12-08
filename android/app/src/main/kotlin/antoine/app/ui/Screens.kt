@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -104,12 +105,39 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val sampled = remember(graph) { graph.jobs.jobs.sample(250.milliseconds) }
     val list by sampled.collectAsStateWithLifecycle(graph.jobs.jobs.value)
     var settings by rememberSaveable { mutableStateOf(false) }
+    var about by rememberSaveable { mutableStateOf(false) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
+    val report = { context.startActivity(graph.diagnostics.shareIntent()) }
+    // the first start shows the fair-use note; a start after a crash offers the report
+    var note by rememberSaveable { mutableStateOf(!graph.settings.noteSeen) }
+    var stopped by rememberSaveable { mutableStateOf(graph.diagnostics.stoppedUnexpectedly()) }
+    if (note) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.fair_use_title)) },
+            text = { Text(stringResource(R.string.fair_use)) },
+            confirmButton = { TextButton(onClick = { graph.settings.noteSeen = true; note = false }) { Text(stringResource(R.string.ok)) } },
+        )
+    } else if (stopped) {
+        val close = { graph.diagnostics.markSeen(); stopped = false }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(R.string.stopped_title)) },
+            text = { Text(stringResource(R.string.stopped_text)) },
+            confirmButton = { TextButton(onClick = { report(); close() }) { Text(stringResource(R.string.share_report)) } },
+            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.close)) } },
+        )
+    }
+    if (about) {
+        BackHandler { about = false }
+        AboutScreen { about = false }
+        return
+    }
     if (settings) {
         val mobileData by graph.settings.mobileData.collectAsStateWithLifecycle()
         val signedIn by graph.cookies.signedIn.collectAsStateWithLifecycle()
         BackHandler { settings = false }
-        SettingsScreen(mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut) { settings = false }
+        SettingsScreen(mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut, report, { about = true }) { settings = false }
         return
     }
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says

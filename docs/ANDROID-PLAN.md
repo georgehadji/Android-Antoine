@@ -645,7 +645,14 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Idle CPU on the phone: the Saved screen's main thread used 23 ticks in 30 s while drawing no frames. The spike app and Settings used 0. The cause was `sample(250.milliseconds)` on the jobs flow, whose ticker woke the main thread 4 times a second forever. It is now `transform { emit(it); delay(250.milliseconds) }`: still 4 updates a second at most, and nothing when nothing changes. Afterwards, the whole process used 0 ticks in 60 s. `WorkService` keeps its `sample(1.seconds)`, since it only runs while there is work.
 - A Perfetto trace of a 29 MB download (360p, about 8 s) on the phone, with the benchmark build: 612 frames in 30 s, 11 janky (1.8%), 11 slow on the UI thread, 99th percentile 27 ms. Memory after it was 161 MB PSS (§6 allows 250 MB). The trace is not in the repository: open it in ui.perfetto.dev to see the slow frames. HyperOS blocks simpleperf's events, so the trace and `/proc` ticks are the tools there.
 - Foldable and tablet: the emulator, resized to a Pixel Fold open (2208×1840, 420 dpi) and a Pixel Tablet (2560×1600, 320 dpi), shows the flow and the Downloads pane side by side. The fair-use note sits in the middle.
-- Not done yet: a TalkBack pass by hand, and finding the 11 slow frames in the trace.
+- Labels on the phone: a uiautomator dump of each screen (Input, Settings, About, the probe and Pick) found no clickable or checkable control without text or a description, itself or in its children. The only one flagged was Pick's Back button cut off at the screen edge; scrolled into view, it reads "Back". The thumbnail has no description, since the title below it says the same.
+- About's links are spans inside each part's text, not nodes of their own, so a dump can't show whether TalkBack offers them. That is for the TalkBack pass.
+- The slow frames, read with Perfetto's trace_processor: 6 frames over 16 ms on the main thread, one per progress update. The main thread was running, not waiting for a CPU. Each spent about 11 ms recomposing, 7 ms measuring and laying out, and 8 ms drawing.
+- The release build had no R8: `app/build.gradle.kts` had no release block. R8 is on now, with resource shrinking. Python calls `EventSink.event` by name through Chaquopy, so `:ytdlp`'s `consumer-rules.pro` keeps it. On the phone with R8: a probe, an MP3, a 0:05–0:12 clip and the 29 MB download all worked, and logcat showed no crash or missing class.
+- The same download with R8: no main-thread frame over 16 ms, 1 janky frame in 432 (0.23%, before 1.8%), 99th percentile 20 ms (before 27 ms), an average main-thread frame of 1.8 ms (before 2.4 ms), and 138 MB PSS (before 161 MB).
+- Cold start with R8, median of 10: 524 ms without the profile and 493 ms with it (before 703 and 539 ms).
+- `generateBaselineProfile` still works with R8 on. The new profile has 16,361 rules.
+- Not done yet: a TalkBack pass by hand (the About links in particular).
 
 ### 3.8 `app/share` and settings
 

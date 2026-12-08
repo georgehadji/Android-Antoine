@@ -31,8 +31,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // en-XA (long, accented) and ar-XB (right to left) in debug builds, for the string pass (step 9)
-    buildTypes { debug { isPseudoLocalesEnabled = true } }
+    buildTypes {
+        // en-XA (long, accented) and ar-XB (right to left) in debug builds, for the string pass (step 9)
+        debug { isPseudoLocalesEnabled = true }
+        // R8: Compose runs much slower unoptimised (§6 speed). Python's callbacks are kept by :ytdlp's consumer rules
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
 
     buildFeatures { compose = true }
 

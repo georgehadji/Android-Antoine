@@ -30,6 +30,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // en-XA (long, accented) and ar-XB (right to left) in debug builds, for the string pass (step 9)
+    buildTypes { debug { isPseudoLocalesEnabled = true } }
+
     buildFeatures { compose = true }
 
     testOptions {
@@ -56,6 +59,7 @@ dependencies {
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.compose.ui.test.accessibility)
     androidTestImplementation(libs.androidx.test.runner)
     debugImplementation(libs.compose.ui.test.manifest)
 

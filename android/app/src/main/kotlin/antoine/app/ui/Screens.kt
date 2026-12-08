@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -53,7 +54,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -198,7 +201,8 @@ fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions, modi
 
 @Composable
 private fun Title(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+    // a new phase is read out once by TalkBack (§7.3); progress text is not a live region, so ticks stay quiet
+    Text(text, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
 }
 
 @Composable
@@ -220,7 +224,8 @@ private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
         keyboardActions = KeyboardActions(onGo = { submit() }),
         modifier = Modifier.fillMaxWidth(),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // buttons wrap to a new line at a large font size (§7.3)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = {
             scope.launch {
                 val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
@@ -320,7 +325,8 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
         val uri = Uri.parse(file.location)
         val name by produceState(uri.lastPathSegment.orEmpty(), uri) { withContext(Dispatchers.IO) { displayName(context, uri) }?.let { value = it } }
         Text(name, style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // buttons wrap to a new line at a large font size (§7.3)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = { open(context, file) }) { Text(stringResource(R.string.open)) }
             OutlinedButton(onClick = { share(context, file) }) { Text(stringResource(R.string.share)) }
         }
@@ -335,7 +341,8 @@ private fun ErrorPane(phase: Phase.Error, actions: Actions) {
     Text(failureText(phase.failure), style = MaterialTheme.typography.bodyLarge)
     // signed in, YouTube trusts the request; then Try again
     if (phase.failure == Failure.BotCheck) Button(onClick = actions.onSignIn) { Text(stringResource(R.string.sign_in)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // buttons wrap to a new line at a large font size (§7.3)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = actions.onRetry) { Text(stringResource(R.string.try_again)) }
         OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.back)) }
     }

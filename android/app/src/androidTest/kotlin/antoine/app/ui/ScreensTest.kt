@@ -1,6 +1,7 @@
 package antoine.app.ui
 
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,7 @@ import antoine.core.ytdlp.ChoiceKind
 import antoine.core.ytdlp.PlaylistEntry
 import antoine.core.ytdlp.VideoInfo
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -29,6 +31,10 @@ import org.junit.Test
 class ScreensTest {
     @get:Rule
     val rule = createComposeRule()
+
+    // touch targets, contrast, labels: every test fails on an accessibility problem it meets (§7.3)
+    @Before
+    fun checks() = rule.enableAccessibilityChecks()
 
     private val events = mutableListOf<Event>()
     private var input = ""
@@ -142,5 +148,27 @@ class ScreensTest {
         rule.onNodeWithText("Try again").performClick()
         assertEquals(listOf("run"), cancelled)
         assertEquals(listOf("bad"), retried)
+    }
+
+    @Test
+    fun settingsAndAboutPassTheChecks() {
+        var reports = 0
+        var abouts = 0
+        rule.setContent {
+            AntoineTheme {
+                SettingsScreen(antoine.app.MobileData.Ask, signedIn = false, {}, {}, {}, { reports++ }, { abouts++ }, {})
+            }
+        }
+        rule.onNodeWithText("Report a problem").performScrollTo().performClick()
+        rule.onNodeWithText("About").performScrollTo().performClick()
+        assertEquals(1, reports)
+        assertEquals(1, abouts)
+    }
+
+    @Test
+    fun aboutListsTheParts() {
+        rule.setContent { AntoineTheme { AboutScreen {} } }
+        rule.onNodeWithText("FFmpeg 9.1 · LGPL 3.0", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("Back").performScrollTo().performClick()
     }
 }

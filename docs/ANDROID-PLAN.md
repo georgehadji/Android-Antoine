@@ -632,6 +632,11 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Android keeps exit reasons across a data wipe and a reinstall. The first start marks them seen, so a fresh install shows no report.
 - Not built yet from §7.2: the in-memory log of the last 500 lines, and yt-dlp's Python traceback for a `Failure.Tool`.
 - Tested on the Android 17 emulator: the note once, `adb shell am crash` then the dialog and the report in the share sheet.
+- Accessibility checks: `ScreensTest` calls `enableAccessibilityChecks()` before every test, so touch targets, contrast and labels fail the test. Settings and About have tests of their own. 10 tests pass.
+- Hardware keyboard: Esc is Back (`MainActivity.onKeyUp`). Enter in the link field already submitted. Ctrl+V and Tab come from Compose's text field and focus order.
+- Debug builds turn on the pseudolocales. In en-XA at 200% font, every string was translated, but the Input screen's button row did not wrap: Settings got one letter wide. The button rows are `FlowRow` now.
+- TalkBack: each screen's title is a polite live region, so a new phase is read once. Progress ticks are not live, so they stay quiet.
+- Not done yet: a TalkBack pass by hand, the Baseline Profile and Macrobenchmark, the Perfetto trace, and the foldable and tablet emulators.
 
 ### 3.8 `app/share` and settings
 

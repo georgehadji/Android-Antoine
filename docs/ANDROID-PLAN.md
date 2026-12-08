@@ -640,7 +640,9 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - The journey grants the notification permission first: a fresh install asks at start, and the prompt hid the Input screen.
 - `StartupBenchmark` measures a cold start without and with the profile: `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest`. On an emulator add `-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
 - On the Android 17 emulator, the median time to first display was 1,860 ms without the profile and 1,446 ms with it, over 10 runs each. The emulator is no mid-range phone: the §6 target (800 ms or less) still needs the phone. The benchmark uninstalls the app at the end, so it wipes the app's data and the YouTube sign-in.
-- Not done yet: the startup benchmark on the phone, a TalkBack pass by hand, the Perfetto trace, and the foldable and tablet emulators.
+- On the POCO X7 (24095PCADG, MediaTek MT6878, 12 GB, Android 16), the median time to first display was 703 ms without the profile and 539 ms with it, over 10 cold starts each. That meets §6's 800 ms. The slowest start with the profile was 635 ms.
+- HyperOS needed two workarounds. First, it drops broadcasts to a stopped app unless Autostart (app op 10008) is on, and Macrobenchmark talks to profileinstaller by broadcast. The tests now turn Autostart on in `@Before`. Second, it cancels Gradle's USB installs (`INSTALL_FAILED_USER_RESTRICTED`), and Gradle still reports success. On that phone, install both `benchmarkRelease` APKs with `adb install -r -t`, then run `adb shell am instrument -w -e class antoine.baselineprofile.StartupBenchmark antoine.baselineprofile/androidx.test.runner.AndroidJUnitRunner`.
+- Not done yet: a TalkBack pass by hand, the Perfetto trace, and the foldable and tablet emulators.
 
 ### 3.8 `app/share` and settings
 

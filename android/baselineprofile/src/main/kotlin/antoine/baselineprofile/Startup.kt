@@ -7,14 +7,24 @@ import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val PACKAGE = "io.github.georgehadji.antoine"
 private const val WAIT_MS = 10_000L
+
+/**
+ * Xiaomi's HyperOS drops broadcasts to a stopped app unless Autostart (app op 10008) is on, and Macrobenchmark
+ * talks to profileinstaller by broadcast. Other phones don't know the op and ignore it.
+ */
+private fun allowAutostart() {
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cmd appops set $PACKAGE 10008 allow").close()
+}
 
 /** A cold start to the Input screen, then Settings and back: the paths every user takes (§6). */
 private fun MacrobenchmarkScope.startAndLook() {
@@ -37,6 +47,9 @@ class BaselineProfileGenerator {
     @get:Rule
     val rule = BaselineProfileRule()
 
+    @Before
+    fun autostart() = allowAutostart()
+
     @Test
     fun generate() = rule.collect(PACKAGE, includeInStartupProfile = true) { startAndLook() }
 }
@@ -46,6 +59,9 @@ class BaselineProfileGenerator {
 class StartupBenchmark {
     @get:Rule
     val rule = MacrobenchmarkRule()
+
+    @Before
+    fun autostart() = allowAutostart()
 
     @Test
     fun withoutProfile() = start(CompilationMode.None())

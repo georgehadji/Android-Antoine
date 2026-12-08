@@ -83,4 +83,11 @@
     <string name="signed_out">Not signed in. Sign in only if YouTube asks you to prove you aren’t a bot.</string>
     <string name="sign_in">Sign in to YouTube</string>
     <string name="sign_out">Sign out</string>
+    <string name="jobs_title">Downloads</string>
+    <string name="no_jobs">Downloads you start show here.</string>
+    <string name="cancelled">Cancelled</string>
+    <plurals name="saved_files">
+        <item quantity="one">Saved %1$d file</item>
+        <item quantity="other">Saved %1$d files</item>
+    </plurals>
 </resources>

@@ -10,6 +10,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,16 +115,34 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
     BackHandler(enabled = state.phase !is Phase.Input && state.phase !is Phase.Downloading) { model.onEvent(Event.Back) }
     val actions = Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData, signIn) { settings = true }
-    Screen(state, list.find { it.id == id }, refused, actions)
+    BoxWithConstraints {
+        // a medium or wider window (600 dp, Material's breakpoint) has room for the jobs beside the flow
+        if (maxWidth < 600.dp) {
+            Screen(state, list.find { it.id == id }, refused, actions)
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Screen(state, list.find { it.id == id }, refused, actions, Modifier.weight(1f))
+                VerticalDivider()
+                Surface(Modifier.weight(1f).fillMaxHeight()) {
+                    JobsPane(
+                        list,
+                        onCancel = graph.jobs::cancel,
+                        onRetry = { graph.jobs.retry(it); graph.startWork(context) },
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Stateless, for previews and UI tests. */
 @Composable
-fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions) {
+fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions, modifier: Modifier = Modifier) {
     val res = LocalContext.current.resources
     // a playlist's rows are list items; every other phase is one item
     val form = if (state.phase == Phase.Picking) rememberPickForm(state) else null
-    Surface(Modifier.fillMaxSize()) {
+    Surface(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             contentPadding = PaddingValues(24.dp),
@@ -293,7 +314,7 @@ private fun ErrorPane(phase: Phase.Error, actions: Actions) {
 }
 
 @Composable
-private fun failureText(failure: Failure): String = when (failure) {
+internal fun failureText(failure: Failure): String = when (failure) {
     Failure.BotCheck -> stringResource(R.string.failure_bot_check)
     Failure.ExpiredLink -> stringResource(R.string.failure_expired_link)
     is Failure.Stalled -> stringResource(R.string.failure_stalled, failure.seconds)

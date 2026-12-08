@@ -124,4 +124,23 @@ class ScreensTest {
         rule.onNodeWithText("Download").performScrollTo().performClick()
         assertEquals(listOf(Event.Pick(0, clip = Clip(80.0, 125.0))), events)
     }
+
+    @Test
+    fun theJobsPaneCancelsRunningJobsAndRetriesFailedOnes() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        val jobs = listOf(
+            Job("old", request, "Saved one", JobState.Done(emptyList()), since = 1),
+            Job("run", request, "Running one", JobState.Running(downloaded = 1024, total = 2048), since = 3),
+            Job("bad", request, "Failed one", JobState.Failed(Failure.Network("x")), since = 2),
+        )
+        val cancelled = mutableListOf<String>()
+        val retried = mutableListOf<String>()
+        rule.setContent { AntoineTheme { JobsPane(jobs, { cancelled += it }, { retried += it }) } }
+        rule.onNodeWithText("Saved 0 files").assertExists()
+        rule.onNodeWithText("Couldn’t connect. Check your connection and try again.").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("run"), cancelled)
+        assertEquals(listOf("bad"), retried)
+    }
 }

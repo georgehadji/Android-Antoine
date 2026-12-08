@@ -636,7 +636,11 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Hardware keyboard: Esc is Back (`MainActivity.onKeyUp`). Enter in the link field already submitted. Ctrl+V and Tab come from Compose's text field and focus order.
 - Debug builds turn on the pseudolocales. In en-XA at 200% font, every string was translated, but the Input screen's button row did not wrap: Settings got one letter wide. The button rows are `FlowRow` now.
 - TalkBack: each screen's title is a polite live region, so a new phase is read once. Progress ticks are not live, so they stay quiet.
-- Not done yet: a TalkBack pass by hand, the Baseline Profile and Macrobenchmark, the Perfetto trace, and the foldable and tablet emulators.
+- Baseline Profile: the `:baselineprofile` module (`com.android.test` and `androidx.baselineprofile` 1.5.0) drives a cold start to the Input screen, then Settings and back. `./gradlew :app:generateBaselineProfile` writes `app/src/release/generated/baselineProfiles` (17,070 rules, also used as the startup profile). `profileinstaller` installs it where Play's cloud profiles don't reach.
+- The journey grants the notification permission first: a fresh install asks at start, and the prompt hid the Input screen.
+- `StartupBenchmark` measures a cold start without and with the profile: `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest`. On an emulator add `-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
+- On the Android 17 emulator, the median time to first display was 1,860 ms without the profile and 1,446 ms with it, over 10 runs each. The emulator is no mid-range phone: the §6 target (800 ms or less) still needs the phone. The benchmark uninstalls the app at the end, so it wipes the app's data and the YouTube sign-in.
+- Not done yet: the startup benchmark on the phone, a TalkBack pass by hand, the Perfetto trace, and the foldable and tablet emulators.
 
 ### 3.8 `app/share` and settings
 

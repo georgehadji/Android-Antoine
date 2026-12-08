@@ -6,6 +6,8 @@ import antoine.core.FailureException
 import antoine.core.MediaSource
 import antoine.core.Probe
 import antoine.core.flow.DownloadRequest
+import android.util.Log
+import com.chaquo.python.PyException
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -31,11 +33,22 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
         toolArgs(context.applicationInfo.nativeLibraryDir, File(context.cacheDir, "yt-dlp").path)
     }
     private val bridge: PyObject by lazy { start() }
+    private val updater = YtDlpUpdater(File(context.filesDir, "yt-dlp-updates"))
+
+    /** The yt-dlp file Python imported. */
+    @Volatile
+    private var loaded: File? = null
 
     /** Starts Python and imports yt-dlp: about a second. Call it off the main thread when the app starts. */
     fun warm() {
         bridge
     }
+
+    /**
+     * Fetches a newer yt-dlp if the last check is a day old; it loads at the next start. Blocking: call it off the
+     * main thread, after [warm]. Throws when the network, the signature or the hash fails.
+     */
+    fun update(): File? = updater.updateIfDue(loaded ?: bundledYtDlp())
 
     override suspend fun probe(url: String, cookies: String?, onStatus: (String) -> Unit): Probe {
         workDir.mkdirs()
@@ -82,11 +95,40 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
     private fun start(): PyObject {
         if (!Python.isStarted()) Python.start(AndroidPlatform(context))
         val py = Python.getInstance()
-        py.getModule("sys")["path"]!!.callAttr("insert", 0, bundledYtDlp().path)
+        val bundled = bundledYtDlp()
+        // the newest copy wins, but a download is used only once it imports and builds a YoutubeDL
+        val download = updater.newest(bundled)
+        loaded = if (download != null && imports(py, download)) {
+            download
+        } else {
+            download?.let(updater::discard)
+            py.getModule("sys")["path"]!!.callAttr("insert", 0, bundled.path)
+            bundled
+        }
         // ffmpeg checks certificates against this file too (plan §3.2); its child processes inherit the variable
         val certificates = py.getModule("certifi").callAttr("where").toString()
         py.getModule("os")["environ"]!!.callAttr("__setitem__", "SSL_CERT_FILE", certificates)
         return py.getModule("antoine_bridge")
+    }
+
+    /** The smoke check: false, with no trace of [file] left in Python, when yt-dlp from it doesn't import or start. */
+    private fun imports(py: Python, file: File): Boolean {
+        val sys = py.getModule("sys")
+        sys["path"]!!.callAttr("insert", 0, file.path)
+        return try {
+            py.getModule("yt_dlp").callAttr("YoutubeDL", py.builtins.callAttr("dict")).callAttr("close")
+            true
+        } catch (e: PyException) {
+            Log.w(TAG, "the downloaded yt-dlp does not start; using the bundled one", e)
+            sys["path"]!!.callAttr("remove", file.path)
+            sys["path_importer_cache"]!!.callAttr("pop", file.path, null)
+            // half-imported modules would shadow the bundled copy's (yt_dlp_ejs too)
+            val modules = sys["modules"]!!
+            py.builtins.callAttr("list", modules).asList().map { it.toString() }
+                .filter { it.startsWith("yt_dlp") }
+                .forEach { modules.callAttr("pop", it, null) }
+            false
+        }
     }
 
     /** The APK's yt-dlp, copied out once per install or update: Python imports it from a file. */
@@ -101,6 +143,8 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
         return file
     }
 }
+
+private const val TAG = "Antoine"
 
 /** What Python calls back with each event. A plain public class, so Chaquopy can see its method. */
 class EventSink(private val onEvent: (String) -> Unit) {

@@ -27,6 +27,12 @@ class AntoineApp : Application() {
             graph.runner.sweep(graph.infoDir)
             // Python's first start takes about a second. A failure here comes back, in yt-dlp's words, in the first job
             runCatching { graph.ytdlp.warm() }.onFailure { Log.w(TAG, "yt-dlp did not start", it) }
+            // at most once a day; a new version loads at the next start
+            try {
+                graph.ytdlp.update()?.let { Log.i(TAG, "yt-dlp update downloaded: ${it.name}") }
+            } catch (e: Exception) {
+                Log.w(TAG, "yt-dlp update check failed: $e")
+            }
         }
     }
 
@@ -42,9 +48,18 @@ class AppGraph(context: Context) {
     val infoDir = File(context.filesDir, "info")
     val jobs = JobRepository(File(context.filesDir, "jobs.json"))
     val ytdlp = YtDlp(context, infoDir)
+    val settings = Settings(context)
+    val connection = ConnectionMonitor(context).connection
 
     // filesDir, not the cache: Android may clear the cache mid-download, or delete a .part kept for Retry
-    val runner = JobRunner(jobs, ytdlp, Saver(context.contentResolver), File(context.filesDir, "work"))
+    val runner = JobRunner(
+        jobs,
+        ytdlp,
+        Saver(context.contentResolver),
+        File(context.filesDir, "work"),
+        connection = connection,
+        mobileData = settings.mobileData,
+    )
 
     /**
      * Starts the service for the queued jobs. Android allows that only while an activity is on screen: false when

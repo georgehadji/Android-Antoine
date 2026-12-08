@@ -35,7 +35,19 @@ data class Job(
      * the work folder until the job is done), and they are not saved twice.
      */
     val saved: Map<String, SavedFile> = emptyMap(),
+    /** The user said "Use mobile data" for this job, whatever the setting. */
+    val allowMetered: Boolean = false,
 )
+
+/** Why a running job is not downloading. */
+@Serializable
+enum class Waiting {
+    /** No network at all. */
+    Network,
+
+    /** Only mobile data, and the setting (or its 100 MB question) holds the job back. */
+    Wifi,
+}
 
 @Serializable
 sealed interface JobState {
@@ -43,7 +55,7 @@ sealed interface JobState {
     @SerialName("queued")
     data object Queued : JobState
 
-    /** [step] is set once yt-dlp is past the download, by its postprocessor's name. */
+    /** [step] is set once yt-dlp is past the download, by its postprocessor's name; [waiting] while it can't go on. */
     @Serializable
     @SerialName("running")
     data class Running(
@@ -53,6 +65,7 @@ sealed interface JobState {
         val item: Int? = null,
         val items: Int? = null,
         val step: String? = null,
+        val waiting: Waiting? = null,
     ) : JobState
 
     @Serializable
@@ -101,6 +114,11 @@ class JobRepository(
     fun retry(id: String) = set(id, JobState.Queued) { it is JobState.Failed || it is JobState.Cancelled }
 
     fun cancel(id: String) = set(id, JobState.Cancelled) { it is JobState.Queued || it is JobState.Running }
+
+    /** The user's OK to use mobile data for this job. */
+    fun allowMobileData(id: String) = synchronized(lock) {
+        write(state.value.map { if (it.id == id) it.copy(allowMetered = true) else it })
+    }
 
     /** The oldest queued job. */
     fun next(): Job? = state.value.firstOrNull { it.state is JobState.Queued }

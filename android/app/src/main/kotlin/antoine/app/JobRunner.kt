@@ -12,11 +12,17 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -37,6 +43,8 @@ class JobRunner(
     private val freeBytes: (File) -> Long = File::getUsableSpace,
     /** yt-dlp sends progress several times a second while it downloads; this long without an event is a stall. */
     private val stallLimit: Duration = 2.minutes,
+    private val connection: StateFlow<Connection> = MutableStateFlow(Connection.Unmetered),
+    private val mobileData: StateFlow<MobileData> = MutableStateFlow(MobileData.Always),
 ) {
     /**
      * Returns when the job is Done, Failed or Cancelled. The job stops early when it leaves Running: the user
@@ -47,7 +55,7 @@ class JobRunner(
         if (!jobs.start(job.id)) return
         val dir = File(workRoot, job.id)
         val end = try {
-            val files = download(job, dir)
+            val files = untilDone(job, dir)
             // yt-dlp can succeed with nothing to download, such as playlist items past the end
             if (files.isEmpty()) throw FailureException(Failure.Tool(""))
             // a cancel from here on would leave saved files under a job that says otherwise
@@ -75,43 +83,9 @@ class JobRunner(
         jobs.finish(job.id, end)
     }
 
-    /** The finished files, still in [dir]. */
-    private suspend fun download(job: Job, dir: File): List<String> = coroutineScope {
-        dir.mkdirs()
-        // a merge briefly holds both parts and the result
-        val need = job.request.choice.approxBytes
-        if (need != null && freeBytes(dir) < 2 * need) throw FailureException(Failure.NoSpace)
-
-        val files = mutableListOf<String>()
-        // System.nanoTime() of the last event; 0 while a postprocessor runs
-        val last = AtomicLong(System.nanoTime())
-        val work = async {
-            val watchdog = launch {
-                while (true) {
-                    delay(stallLimit / 4)
-                    val at = last.get()
-                    if (at != 0L && System.nanoTime() - at > stallLimit.inWholeNanoseconds) {
-                        throw FailureException(Failure.Stalled(stallLimit.inWholeSeconds.toInt()))
-                    }
-                }
-            }
-            try {
-                source.download(job.request, dir.path, cookies = null).collect { event ->
-                    // a postprocessor (an mp3 encode, a merge) says nothing until it ends, however long it takes
-                    last.set(if (event is DownloadEvent.Processing) 0L else System.nanoTime())
-                    when (event) {
-                        is DownloadEvent.Progress -> jobs.progress(job.id) {
-                            JobState.Running(event.downloadedBytes, event.totalBytes, event.bytesPerSecond, event.item, event.items)
-                        }
-                        is DownloadEvent.Processing -> jobs.progress(job.id) { it.copy(step = event.step) }
-                        is DownloadEvent.File -> files += event.path
-                        is DownloadEvent.Warning -> Unit
-                    }
-                }
-            } finally {
-                watchdog.cancel()
-            }
-        }
+    /** The finished files, still in [dir]. Stops when the job leaves Running. */
+    private suspend fun untilDone(job: Job, dir: File): List<String> = coroutineScope {
+        val work = async { attempts(job, dir) }
         val watch = launch {
             jobs.jobs.first { list -> list.find { it.id == job.id }?.state !is JobState.Running }
             work.cancel()
@@ -121,8 +95,94 @@ class JobRunner(
         } finally {
             watch.cancel()
         }
+    }
+
+    /**
+     * Downloads once the network allows it, and again from the `.part` file after a network loss: yt-dlp's own
+     * retries give up within seconds when there is no network at all.
+     */
+    private suspend fun attempts(job: Job, dir: File): List<String> {
+        while (true) {
+            // the job shows why it waits; null once it can go
+            waiting(job.id).first { why -> jobs.progress(job.id) { it.copy(waiting = why) }; why == null }
+            val lost = AtomicBoolean(false)
+            try {
+                return download(job, dir, lost)
+            } catch (e: OnlyMobileData) {
+                // wait for Wi-Fi, a change of setting, or the user's OK
+            } catch (e: FailureException) {
+                if (e.failure !is Failure.Network || (!lost.get() && connection.value != Connection.None)) throw e
+            }
+        }
+    }
+
+    /** Why the job can't download now, or null. */
+    private fun waiting(id: String): Flow<Waiting?> = combine(connection, mobileData, jobs.jobs) { net, mode, list ->
+        val job = list.find { it.id == id }
+        when {
+            net == Connection.None -> Waiting.Network
+            net == Connection.Metered && job != null && !mode.allows(job) -> Waiting.Wifi
+            else -> null
+        }
+    }.distinctUntilChanged()
+
+    /** The finished files, still in [dir]. [lost] is set if the network went away meanwhile. */
+    private suspend fun download(job: Job, dir: File, lost: AtomicBoolean): List<String> = coroutineScope {
+        dir.mkdirs()
+        // a merge briefly holds both parts and the result
+        val need = job.request.choice.approxBytes
+        if (need != null && freeBytes(dir) < 2 * need) throw FailureException(Failure.NoSpace)
+
+        val files = mutableListOf<String>()
+        // System.nanoTime() of the last event; 0 while a postprocessor runs
+        val last = AtomicLong(System.nanoTime())
+        val watchdog = launch {
+            while (true) {
+                delay(stallLimit / 4)
+                val at = last.get()
+                // no network is not a stall: the clock starts again when it comes back
+                if (at != 0L && connection.value == Connection.None) last.compareAndSet(at, System.nanoTime())
+                else if (at != 0L && System.nanoTime() - at > stallLimit.inWholeNanoseconds) {
+                    throw FailureException(Failure.Stalled(stallLimit.inWholeSeconds.toInt()))
+                }
+            }
+        }
+        val network = launch {
+            waiting(job.id).collect { why ->
+                // Wi-Fi went and mobile data is not allowed: stop now, not after the whole file
+                if (why == Waiting.Wifi) throw OnlyMobileData()
+                if (why == Waiting.Network) lost.set(true)
+                jobs.progress(job.id) { it.copy(waiting = why) }
+            }
+        }
+        try {
+            source.download(job.request, dir.path, cookies = null).collect { event ->
+                // a postprocessor (an mp3 encode, a merge) says nothing until it ends, however long it takes
+                last.set(if (event is DownloadEvent.Processing) 0L else System.nanoTime())
+                when (event) {
+                    is DownloadEvent.Progress -> jobs.progress(job.id) {
+                        it.copy(
+                            downloaded = event.downloadedBytes,
+                            total = event.totalBytes,
+                            bytesPerSecond = event.bytesPerSecond,
+                            item = event.item,
+                            items = event.items,
+                            step = null,
+                        )
+                    }
+                    is DownloadEvent.Processing -> jobs.progress(job.id) { it.copy(step = event.step) }
+                    is DownloadEvent.File -> files += event.path
+                    is DownloadEvent.Warning -> Unit
+                }
+            }
+        } finally {
+            watchdog.cancel()
+            network.cancel()
+        }
         files
     }
+
+    private class OnlyMobileData : Exception()
 
     /** A file a retried playlist reports again is not saved twice. */
     private suspend fun save(job: Job, path: String): SavedFile {

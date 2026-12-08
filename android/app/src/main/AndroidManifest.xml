@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the network callback: waiting for a network, and telling Wi-Fi from mobile data -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- downloads run in a dataSync foreground service with a wake lock: without both the phone drops the network
          when the screen is off (step 3) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

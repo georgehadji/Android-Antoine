@@ -42,6 +42,7 @@ class WorkService : Service() {
         // on every start: Android stops an app that calls startForegroundService and then not this within 5 s
         startForeground(ONGOING, ongoing(graph.jobs.jobs.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         intent?.getStringExtra(EXTRA_CANCEL)?.let { graph.jobs.cancel(it) }
+        intent?.getStringExtra(EXTRA_MOBILE_DATA)?.let { graph.jobs.allowMobileData(it) }
         if (progress == null) {
             progress = scope.launch { graph.jobs.jobs.sample(1.seconds).collect { notifications.notify(ONGOING, ongoing(it)) } }
         }
@@ -105,15 +106,16 @@ class WorkService : Service() {
         val running = job?.state as? JobState.Running
         if (job != null && running != null) {
             val total = running.total
-            val known = total != null && total > 0 && running.step == null
+            val known = total != null && total > 0 && running.step == null && running.waiting == null
             builder.setProgress(100, if (known) (running.downloaded * 100 / total).toInt() else 0, !known)
             when {
+                running.waiting == Waiting.Network -> builder.setContentText(getString(R.string.waiting_network))
+                running.waiting == Waiting.Wifi -> builder.setContentText(getString(R.string.waiting_wifi))
                 running.step != null -> builder.setContentText(getString(R.string.processing, running.step))
                 running.item != null && running.items != null -> builder.setContentText(getString(R.string.item_of, running.item, running.items))
             }
-            val cancel = Intent(this, WorkService::class.java).putExtra(EXTRA_CANCEL, job.id)
-            val pending = PendingIntent.getService(this, job.id.hashCode(), cancel, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            builder.addAction(Notification.Action.Builder(null, getString(R.string.cancel), pending).build())
+            builder.addAction(action(R.string.cancel, EXTRA_CANCEL, job.id))
+            if (running.waiting == Waiting.Wifi) builder.addAction(action(R.string.use_mobile_data, EXTRA_MOBILE_DATA, job.id))
         }
         if (queued > 0) builder.setSubText(resources.getQuantityString(R.plurals.queued, queued, queued))
         return builder.build()
@@ -144,11 +146,20 @@ class WorkService : Service() {
         notifications.notify(job.id.hashCode().let { if (it == ONGOING) it + 1 else it }, builder.build())
     }
 
+    /** An action that sends [extra] = [id] back to this service. Each extra needs its own request code. */
+    private fun action(label: Int, extra: String, id: String): Notification.Action {
+        val intent = Intent(this, WorkService::class.java).putExtra(extra, id)
+        val code = (extra + id).hashCode()
+        val pending = PendingIntent.getService(this, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(null, getString(label), pending).build()
+    }
+
     private fun openApp() =
         PendingIntent.getActivity(this, 0, Intent(this, DebugActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     companion object {
         private const val ONGOING = 1
         private const val EXTRA_CANCEL = "cancel"
+        private const val EXTRA_MOBILE_DATA = "mobile_data"
     }
 }

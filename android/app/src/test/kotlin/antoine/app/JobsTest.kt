@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -233,10 +234,125 @@ class JobsTest {
         assertEquals(JobState.Failed(Failure.NoSpace), jobs.get(job.id)?.state)
     }
 
+    @Test
+    fun `with no network the job waits, then downloads`() = runBlocking {
+        val jobs = repository()
+        val net = MutableStateFlow(Connection.None)
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir -> flow { emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path)) } }
+        val running = launch { JobRunner(jobs, source, FakeStore(), work, connection = net).run(job) }
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.waiting == Waiting.Network }
+        assertEquals(0, source.calls)
+        net.value = Connection.Unmetered
+        running.join()
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `yt-dlp giving up while the network is gone resumes once it is back`() = runBlocking {
+        val jobs = repository()
+        val net = MutableStateFlow(Connection.Unmetered)
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir ->
+            flow {
+                if (File(dir, "a.mp4.part").exists()) {
+                    emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path))
+                } else {
+                    File(dir, "a.mp4.part").writeText("half")
+                    net.value = Connection.None
+                    delay(50)
+                    throw FailureException(Failure.Network("no address"))
+                }
+            }
+        }
+        val running = launch { JobRunner(jobs, source, FakeStore(), work, connection = net).run(job) }
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.waiting == Waiting.Network }
+        net.value = Connection.Unmetered
+        running.join()
+        assertEquals(2, source.calls)
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `no network is not a stall`() = runBlocking {
+        val jobs = repository()
+        val net = MutableStateFlow(Connection.Unmetered)
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir ->
+            flow {
+                net.value = Connection.None
+                delay(300)
+                net.value = Connection.Unmetered
+                emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path))
+            }
+        }
+        JobRunner(jobs, source, FakeStore(), work, stallLimit = 50.milliseconds, connection = net).run(job)
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `Wi-Fi only waits on mobile data until the user says yes`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir -> flow { emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path)) } }
+        val runner = JobRunner(
+            jobs, source, FakeStore(), work,
+            connection = MutableStateFlow(Connection.Metered), mobileData = MutableStateFlow(MobileData.WifiOnly),
+        )
+        val running = launch { runner.run(job) }
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.waiting == Waiting.Wifi }
+        assertEquals(0, source.calls)
+        jobs.allowMobileData(job.id)
+        running.join()
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `losing Wi-Fi mid-download stops it until Wi-Fi is back`() = runBlocking {
+        val jobs = repository()
+        val net = MutableStateFlow(Connection.Unmetered)
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir ->
+            flow {
+                if (net.value == Connection.Unmetered && File(dir, "a.mp4.part").exists()) {
+                    emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path))
+                } else {
+                    File(dir, "a.mp4.part").writeText("half")
+                    emit(DownloadEvent.Progress(1, null, null))
+                    awaitCancellation()
+                }
+            }
+        }
+        val runner = JobRunner(jobs, source, FakeStore(), work, connection = net, mobileData = MutableStateFlow(MobileData.WifiOnly))
+        val running = launch { runner.run(job) }
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.downloaded == 1L }
+        net.value = Connection.Metered
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.waiting == Waiting.Wifi }
+        net.value = Connection.Unmetered
+        running.join()
+        assertEquals(2, source.calls)
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `Ask lets a small choice use mobile data and holds a big one`() {
+        val small = Job("s", request.copy(choice = BEST_CHOICE.copy(approxBytes = 50e6)), "", JobState.Queued, 0)
+        val big = Job("b", request.copy(choice = BEST_CHOICE.copy(approxBytes = 500e6)), "", JobState.Queued, 0)
+        assertTrue(MobileData.Ask.allows(small))
+        assertFalse(MobileData.Ask.allows(big))
+        assertTrue(MobileData.Ask.allows(big.copy(allowMetered = true)))
+        assertFalse(MobileData.WifiOnly.allows(small))
+    }
+
     private class FakeSource(private val download: (File) -> Flow<DownloadEvent>) : MediaSource {
+        @Volatile var calls = 0
+
         override suspend fun probe(url: String, cookies: String?, onStatus: (String) -> Unit): Probe = error("not used")
 
-        override fun download(request: DownloadRequest, outDir: String, cookies: String?) = download(File(outDir))
+        override fun download(request: DownloadRequest, outDir: String, cookies: String?): Flow<DownloadEvent> {
+            calls++
+            return download(File(outDir))
+        }
     }
 
     /** Fails on [failOn]; with [hold], waits for it before saving. */

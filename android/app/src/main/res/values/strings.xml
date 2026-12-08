@@ -14,4 +14,7 @@
     <string name="saved">Saved</string>
     <string name="failed">Download failed</string>
     <string name="open">Open</string>
+    <string name="waiting_network">Waiting for a network</string>
+    <string name="waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="use_mobile_data">Use mobile data</string>
 </resources>

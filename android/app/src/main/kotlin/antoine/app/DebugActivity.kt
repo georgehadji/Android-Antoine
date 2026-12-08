@@ -57,6 +57,14 @@ class DebugActivity : Activity() {
             addView(button("Download mp3") { submit(url.text.toString(), MP3_CHOICE) })
             addView(button("Retry failed", ::retryFailed))
             addView(button("Cancel all") { graph.jobs.jobs.value.forEach { graph.jobs.cancel(it.id) } })
+            addView(button("Use mobile data for waiting jobs") { waitingForWifi().forEach { graph.jobs.allowMobileData(it.id) } })
+            addView(button(mobileDataLabel()) {}.apply {
+                setOnClickListener {
+                    val all = MobileData.entries
+                    graph.settings.setMobileData(all[(graph.settings.mobileData.value.ordinal + 1) % all.size])
+                    text = mobileDataLabel()
+                }
+            })
             addView(note)
             addView(list)
         }
@@ -109,13 +117,17 @@ class DebugActivity : Activity() {
         start()
     }
 
+    private fun waitingForWifi() = graph.jobs.jobs.value.filter { (it.state as? JobState.Running)?.waiting == Waiting.Wifi }
+
+    private fun mobileDataLabel() = "Mobile data: ${graph.settings.mobileData.value}"
+
     private fun start() {
         note.text = if (graph.startWork(this)) "" else "Android did not let the download start. Open Antoine to continue."
     }
 
     private fun describe(job: Job): String {
         val state = when (val s = job.state) {
-            is JobState.Running -> "running ${mb(s.downloaded)}${s.total?.let { " / ${mb(it)}" }.orEmpty()}${s.step?.let { ", $it" }.orEmpty()}"
+            is JobState.Running -> "${s.waiting?.let { "waiting for $it, " }.orEmpty()}running ${mb(s.downloaded)}${s.total?.let { " / ${mb(it)}" }.orEmpty()}${s.step?.let { ", $it" }.orEmpty()}"
             is JobState.Done -> "done: ${s.files.joinToString { it.location }}"
             is JobState.Failed -> "failed: ${s.failure}"
             else -> s.toString().lowercase()

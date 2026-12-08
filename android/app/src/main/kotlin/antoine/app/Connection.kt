@@ -1,0 +1,75 @@
+package antoine.app
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** The default network, as a download sees it. */
+enum class Connection { None, Metered, Unmetered }
+
+/** What a download does on a metered network (docs/ANDROID-PLAN.md §3.6). */
+enum class MobileData {
+    /** Ask when the choice is over [ASK_ABOVE]; a smaller one, or one of unknown size, just goes. */
+    Ask,
+    Always,
+    WifiOnly,
+    ;
+
+    /** The user's OK on the job itself ("Use mobile data") wins over the setting. */
+    fun allows(job: Job): Boolean = job.allowMetered || when (this) {
+        Always -> true
+        WifiOnly -> false
+        // shortcut: a playlist or a format with no size estimate goes without asking; ask once step 6 sums the items
+        Ask -> (job.request.choice.approxBytes ?: 0.0) <= ASK_ABOVE
+    }
+
+    companion object {
+        const val ASK_ABOVE = 100e6
+    }
+}
+
+/** Follows the default network for the life of the process. One callback; Android caps an app at 100. */
+class ConnectionMonitor(context: Context) {
+    private val manager = context.getSystemService(ConnectivityManager::class.java)
+    private val state = MutableStateFlow(read(manager.getNetworkCapabilities(manager.activeNetwork)))
+    val connection: StateFlow<Connection> = state.asStateFlow()
+
+    init {
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                state.value = read(capabilities)
+            }
+
+            override fun onLost(network: Network) {
+                state.value = Connection.None
+            }
+        })
+    }
+
+    private fun read(capabilities: NetworkCapabilities?) = when {
+        capabilities == null || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> Connection.None
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED) -> Connection.Unmetered
+        else -> Connection.Metered
+    }
+}
+
+/** The user's settings, kept in SharedPreferences. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val mobile = MutableStateFlow(MobileData.entries.find { it.name == prefs.getString(MOBILE_DATA, null) } ?: MobileData.Ask)
+    val mobileData: StateFlow<MobileData> = mobile.asStateFlow()
+
+    fun setMobileData(value: MobileData) {
+        prefs.edit().putString(MOBILE_DATA, value.name).apply()
+        mobile.value = value
+    }
+
+    private companion object {
+        const val MOBILE_DATA = "mobile_data"
+    }
+}

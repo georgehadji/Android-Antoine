@@ -54,6 +54,18 @@
       "stderr": "ERROR: HTTP Error 4030",
       "failure": "Tool",
       "message": "HTTP Error 4030"
+    },
+    {
+      "name": "no network: Android's resolver, after yt-dlp's retries",
+      "stderr": "ERROR: [download] Got error: [Errno 7] No address associated with hostname. Giving up after 10 retries",
+      "failure": "Network",
+      "message": "Got error: [Errno 7] No address associated with hostname. Giving up after 10 retries"
+    },
+    {
+      "name": "a full disk is not the network",
+      "stderr": "ERROR: unable to write data: [Errno 28] No space left on device",
+      "failure": "Tool",
+      "message": "unable to write data: [Errno 28] No space left on device"
     }
   ]
 }

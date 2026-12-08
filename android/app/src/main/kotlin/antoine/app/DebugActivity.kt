@@ -2,6 +2,7 @@ package antoine.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -36,10 +37,12 @@ class DebugActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        // the launcher is exported, so any app can send it extras: only a debuggable build reads them (for adb)
+        val extras = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) intent?.extras else null
         val url = EditText(this).apply {
             hint = "https://…"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(intent?.getStringExtra("url"))
+            setText(extras?.getString("url"))
         }
         fun button(label: String, onClick: () -> Unit) = Button(this).apply {
             text = label
@@ -68,9 +71,9 @@ class DebugActivity : Activity() {
             insets
         }
         setContentView(ScrollView(this).apply { addView(root) })
-        // for adb: am start ... --es url <link> --es go video|mp3
+        // for adb: am start ... --es url <link> --es go video|mp3|720|retry
         if (savedInstanceState == null) {
-            when (intent?.getStringExtra("go")) {
+            when (extras?.getString("go")) {
                 "video" -> submit(url.text.toString(), BEST_CHOICE)
                 "mp3" -> submit(url.text.toString(), MP3_CHOICE)
                 // a smaller file for the kill-and-retry check
@@ -95,7 +98,9 @@ class DebugActivity : Activity() {
 
     private fun submit(url: String, choice: Choice) {
         if (url.isBlank()) return
-        graph.jobs.submit(DownloadRequest(url.trim(), choice, null, playlist = false, items = null, clip = null), url.trim())
+        val request = DownloadRequest(url.trim(), choice, null, playlist = false, items = null, clip = null)
+        // the queue holds at most 50 jobs still to run
+        runCatching { graph.jobs.submit(request, url.trim()) }.onFailure { note.text = it.message; return }
         start()
     }
 

@@ -140,7 +140,8 @@ class WorkService : Service() {
             is JobState.Failed -> builder.setContentText(getString(R.string.failed))
             else -> return
         }
-        notifications.notify(job.id.hashCode(), builder.build())
+        // never the running notification's id, or this would replace it while the next job runs
+        notifications.notify(job.id.hashCode().let { if (it == ONGOING) it + 1 else it }, builder.build())
     }
 
     private fun openApp() =

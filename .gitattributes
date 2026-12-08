@@ -5,3 +5,5 @@ fixtures/signature/* -text
 android/tools/patches/*.patch text eol=lf
 # the wrapper script runs on Linux and macOS: keep its line endings
 android/gradlew text eol=lf
+# sha256sum -c reads a CR as part of the file name
+android/tools/SHA256SUMS text eol=lf

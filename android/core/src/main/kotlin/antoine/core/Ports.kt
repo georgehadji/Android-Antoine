@@ -47,6 +47,6 @@ interface MediaSource {
 }
 
 interface FileStore {
-    /** Moves the finished file at [path] to where the user sees it (Downloads or Music). */
+    /** Copies the finished file at [path] to where the user sees it (Downloads or Music). The caller deletes [path]. */
     suspend fun save(path: String, kind: ChoiceKind): SavedFile
 }

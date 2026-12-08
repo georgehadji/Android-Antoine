@@ -108,6 +108,16 @@ def test_download_from_a_link_reports_progress_and_the_file(server, tmp_path):
     assert progress and progress[-1]["downloaded"] == SIZE and progress[-1]["total"] == SIZE
 
 
+def test_a_file_already_in_the_folder_is_reported_again(server, tmp_path):
+    # Retry relies on this: a playlist's finished files stay in the work folder until the job is done
+    argv = out(tmp_path) + ["--", f"{server}/clip.mp4"]
+    bridge.download(argv, "", Listener(), Cancel())
+    listener = Listener()
+    assert json.loads(bridge.download(argv, "", listener, Cancel())) == {}
+
+    assert [Path(f["path"]).name for f in listener.of("file")] == ["clip.mp4"]
+
+
 def test_download_from_the_probes_info_file(server, tmp_path):
     info_path = str(tmp_path / "info.json")
     bridge.probe(["--", f"{server}/clip.mp4"], "", info_path, Listener(), Cancel())

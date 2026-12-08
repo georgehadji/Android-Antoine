@@ -10,7 +10,9 @@ import antoine.core.SavedFile
 import antoine.core.flow.DownloadRequest
 import antoine.core.ytdlp.BEST_CHOICE
 import antoine.core.ytdlp.ChoiceKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -33,7 +35,8 @@ class JobsTest {
     private var clock = 1_000_000_000L
     private val file get() = File(tmp, "jobs.json")
     private val work get() = File(tmp, "work")
-    private fun repository() = JobRepository(file) { clock }
+    // saves on the calling thread, so the file is written when a call returns
+    private fun repository() = JobRepository(file, { clock }, Runnable::run)
 
     @Test
     fun `a job running when the process died comes back interrupted, and Retry queues it again`() {
@@ -141,6 +144,86 @@ class JobsTest {
     }
 
     @Test
+    fun `an entry this version can't read costs only that entry`() {
+        val jobs = repository()
+        val kept = jobs.submit(request, "kept")
+        val text = file.readText()
+        file.writeText(text.replaceFirst("[", """[{"id":"x","state":{"type":"from-the-future"}},"""))
+        assertEquals(listOf(kept.id), repository().jobs.value.map { it.id })
+    }
+
+    @Test
+    fun `a long postprocessor is not a stall`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "a song")
+        val source = FakeSource { dir ->
+            flow {
+                emit(DownloadEvent.Processing("ExtractAudio"))
+                delay(300)
+                emit(DownloadEvent.File(File(dir, "a.mp3").apply { writeText("audio") }.path))
+            }
+        }
+        JobRunner(jobs, source, FakeStore(), work, stallLimit = 50.milliseconds).run(job)
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+    }
+
+    @Test
+    fun `a download that finishes with no file fails`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "nothing")
+        JobRunner(jobs, FakeSource { flow { } }, FakeStore(), work).run(job)
+        assertEquals(JobState.Failed(Failure.Tool("")), jobs.get(job.id)?.state)
+    }
+
+    @Test
+    fun `Retry does not save again what a failed save left saved`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "a playlist")
+        val source = FakeSource { dir ->
+            flow {
+                for (name in listOf("1.mp4", "2.mp4")) emit(DownloadEvent.File(File(dir, name).apply { writeText(name) }.path))
+            }
+        }
+        val store = FakeStore(failOn = "2.mp4")
+        JobRunner(jobs, source, store, work).run(job)
+        assertTrue(jobs.get(job.id)?.state is JobState.Failed)
+
+        val reopened = repository()
+        reopened.retry(job.id)
+        val again = FakeStore()
+        JobRunner(reopened, source, again, work).run(reopened.get(job.id)!!)
+        assertEquals(listOf("2.mp4" to ChoiceKind.Video), again.saved)
+        assertEquals(JobState.Done(listOf(SavedFile("saved:1.mp4"), SavedFile("saved:2.mp4"))), reopened.get(job.id)?.state)
+    }
+
+    @Test
+    fun `a cancel while the files are saved does not hide them`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir -> flow { emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path)) } }
+        val store = FakeStore(hold = CompletableDeferred())
+        val running = launch { JobRunner(jobs, source, store, work).run(job) }
+        store.entered.await()
+        jobs.cancel(job.id)
+        store.hold!!.complete(Unit)
+        running.join()
+        assertEquals(JobState.Done(listOf(SavedFile("saved:a.mp4"))), jobs.get(job.id)?.state)
+    }
+
+    @Test
+    fun `when the caller stops, the job is interrupted, not left running`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { flow { emit(DownloadEvent.Progress(1, null, null)); awaitCancellation() } }
+        val running = launch { JobRunner(jobs, source, FakeStore(), work).run(job) }
+        jobs.jobs.first { list -> (list.single().state as? JobState.Running)?.downloaded == 1L }
+        running.cancel()
+        running.join()
+        assertEquals(JobState.Failed(Failure.Interrupted), jobs.get(job.id)?.state)
+        assertTrue(jobs.retry(job.id))
+    }
+
+    @Test
     fun `too little space fails at once, before any download`() = runBlocking {
         val jobs = repository()
         val big = request.copy(choice = BEST_CHOICE.copy(approxBytes = 100.0))
@@ -156,11 +239,16 @@ class JobsTest {
         override fun download(request: DownloadRequest, outDir: String, cookies: String?) = download(File(outDir))
     }
 
-    private class FakeStore : FileStore {
+    /** Fails on [failOn]; with [hold], waits for it before saving. */
+    private class FakeStore(val failOn: String? = null, val hold: CompletableDeferred<Unit>? = null) : FileStore {
         val saved = mutableListOf<Pair<String, ChoiceKind>>()
+        val entered = CompletableDeferred<Unit>()
 
         override suspend fun save(path: String, kind: ChoiceKind): SavedFile {
             val name = File(path).name
+            entered.complete(Unit)
+            hold?.await()
+            if (name == failOn) throw java.io.IOException("MediaStore refused $name")
             saved += name to kind
             return SavedFile("saved:$name")
         }

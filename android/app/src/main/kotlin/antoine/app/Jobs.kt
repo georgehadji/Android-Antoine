@@ -10,10 +10,15 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.days
 
 @Serializable
@@ -25,6 +30,11 @@ data class Job(
     val state: JobState,
     /** When the state last changed, in ms since the epoch. Progress does not count. */
     val since: Long,
+    /**
+     * Files already saved, by their name in the work folder. A retried playlist reports them again (they stay in
+     * the work folder until the job is done), and they are not saved twice.
+     */
+    val saved: Map<String, SavedFile> = emptyMap(),
 )
 
 @Serializable
@@ -61,11 +71,17 @@ sealed interface JobState {
 val JobState.finished get() = this is JobState.Done || this is JobState.Failed || this is JobState.Cancelled
 
 /**
- * The one source of truth for jobs (docs/ANDROID-PLAN.md §3.6). Every state change is saved to [file] at once
- * (a temp file, then a rename); progress ticks are not. A job that was running when the process died comes back
- * as Failed(Interrupted): Retry runs it again in the same work folder, so yt-dlp resumes from its `.part` file.
+ * The one source of truth for jobs (docs/ANDROID-PLAN.md §3.6). Every state change is saved to [file] at once,
+ * on [io] so no caller waits for the disk (a temp file, synced, then a rename); progress ticks are not. A job
+ * that was running when the process died comes back as Failed(Interrupted): Retry runs it again in the same work
+ * folder, so yt-dlp resumes from its `.part` file.
  */
-class JobRepository(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
+class JobRepository(
+    private val file: File,
+    private val now: () -> Long = System::currentTimeMillis,
+    /** One thread, so the saves land in the order of the changes. */
+    private val io: Executor = Executors.newSingleThreadExecutor(),
+) {
     private val lock = Any()
     private val state = MutableStateFlow(load())
     val jobs: StateFlow<List<Job>> = state.asStateFlow()
@@ -94,7 +110,17 @@ class JobRepository(private val file: File, private val now: () -> Long = System
     // the runner's writes
     internal fun start(id: String) = set(id, JobState.Running()) { it is JobState.Queued }
 
-    internal fun finish(id: String, end: JobState) = set(id, end) { it is JobState.Running }
+    /**
+     * Ends a running job. Done also ends a cancelled or failed one: once its files are saved, a cancel or the
+     * time limit that came during the saving must not hide them.
+     */
+    internal fun finish(id: String, end: JobState) =
+        set(id, end) { it is JobState.Running || (end is JobState.Done && (it is JobState.Cancelled || it is JobState.Failed)) }
+
+    /** Saved at once: a kill right after must not save the file a second time on Retry. */
+    internal fun saved(id: String, name: String, file: SavedFile) = synchronized(lock) {
+        write(state.value.map { if (it.id == id) it.copy(saved = it.saved + (name to file)) else it })
+    }
 
     /** Not saved: a tick every few hundred ms would wear the flash for nothing. */
     internal fun progress(id: String, change: (JobState.Running) -> JobState.Running) = synchronized(lock) {
@@ -111,18 +137,41 @@ class JobRepository(private val file: File, private val now: () -> Long = System
         true
     }
 
+    // under the lock, so the saves are queued in the order of the changes
     private fun write(list: List<Job>) {
         state.value = list
-        val tmp = File(file.path + ".tmp")
-        file.parentFile?.mkdirs()
-        tmp.writeText(json.encodeToString(serializer, list))
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        io.execute { save(list) }
+    }
+
+    private fun save(list: List<Job>) {
+        try {
+            val tmp = File(file.path + ".tmp")
+            file.parentFile?.mkdirs()
+            FileOutputStream(tmp).use { out ->
+                out.write(json.encodeToString(serializer, list).toByteArray())
+                // without it, a power cut can leave the renamed file empty
+                out.fd.sync()
+            }
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: IOException) {
+            // usually a full disk. The list stays right in memory, and the next change saves it all again
+            System.err.println("Antoine: jobs.json not saved: ${e.message}")
+        }
     }
 
     private fun load(): List<Job> {
         if (!file.exists()) return emptyList()
-        // shortcut: an unreadable file starts an empty list, so the app still opens; keep a copy if it ever matters
-        val saved = runCatching { json.decodeFromString(serializer, file.readText()) }.getOrElse { return emptyList() }
+        val entries = runCatching { json.parseToJsonElement(file.readText()).jsonArray }.getOrElse {
+            // not JSON at all: keep it for a bug report, and start an empty list so the app still opens
+            try {
+                file.copyTo(File(file.path + ".bad"), overwrite = true)
+            } catch (e: IOException) {
+                System.err.println("Antoine: jobs.json unreadable, and no copy kept: ${e.message}")
+            }
+            return emptyList()
+        }
+        // an entry this version can't read (say, a type an update removed) costs only that entry
+        val saved = entries.mapNotNull { runCatching { json.decodeFromJsonElement(Job.serializer(), it) }.getOrNull() }
         val oldest = now() - KEEP_FINISHED.inWholeMilliseconds
         return saved
             .filter { !it.state.finished || it.since >= oldest }

@@ -376,12 +376,19 @@ export function downloadArgs(opts: DownloadOptions): string[] {
     // a clip's name says which part it is, so it never takes the place of the whole video
     path.join(opts.outDir.replaceAll('%', '%%'), clip ? template.replace(/(\.%\(ext\)s)$/, ` ${clipLabel(clip)}$1`) : template),
   ]
-  // only the part is fetched; cuts land on keyframes made at the times asked, not the nearest ones
-  if (clip) args.push('--download-sections', `*${clip.start}-${clip.end ?? 'inf'}`, '--force-keyframes-at-cuts')
+  // only the part is fetched, copied as it is: re-encoding for exact cuts took as long as the video itself, and longer at 4K.
+  // The clip starts at the keyframe at or before the start, a few seconds early at most.
+  if (clip) args.push('--download-sections', `*${clip.start}-${clip.end ?? 'inf'}`)
   if (opts.playlist && opts.items) args.push('--playlist-items', opts.items.join(','))
   if (opts.ffmpegLocation) args.push('--ffmpeg-location', opts.ffmpegLocation)
   args.push(...cookieArgs(opts.cookiesFromBrowser))
   return args
+}
+
+/** The bytes ffmpeg has written so far, from its last status line in `text` ("size=    1536KiB"). */
+export function ffmpegBytes(text: string): number | undefined {
+  const size = [...text.matchAll(/size=\s*(\d+)(?:KiB|kB)/g)].at(-1)
+  return size ? Number(size[1]) * 1024 : undefined
 }
 
 export function download(opts: DownloadOptions, handlers: DownloadHandlers, signal?: AbortSignal): Promise<string> {
@@ -420,6 +427,9 @@ export function download(opts: DownloadOptions, handlers: DownloadHandlers, sign
     child.stderr!.on('data', (chunk: string) => {
       lastOutput = Date.now()
       stderr += chunk
+      // a clip downloads through ffmpeg, which yt-dlp reports nothing for: show the bytes ffmpeg has written
+      const bytes = opts.clip && state.phase === 'downloading' ? ffmpegBytes(chunk) : undefined
+      if (bytes !== undefined) handlers.onProgress({downloadedBytes: bytes, part: 0, totalParts: 1})
     })
     child.on('error', error => {
       // a cancel of a running yt-dlp reports here first; 'close' follows and settles once partials are removed

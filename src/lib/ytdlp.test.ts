@@ -9,6 +9,7 @@ import {
   buildChoices,
   cleanYtDlpError,
   downloadArgs,
+  ffmpegBytes,
   isBotCheck,
   isExpiredLinkError,
   newParseState,
@@ -121,4 +122,10 @@ test('the sign-in browser goes to yt-dlp as --cookies-from-browser, and nothing 
   const at = args.indexOf('--cookies-from-browser')
   assert.deepEqual(args.slice(at, at + 2), ['--cookies-from-browser', 'firefox'])
   assert.equal(downloadArgs(opts).includes('--cookies-from-browser'), false)
+})
+
+test("ffmpegBytes reads the last size from ffmpeg's status lines", () => {
+  assert.equal(ffmpegBytes('frame=  120 fps=60 size=     256KiB time=00:00:04.00\rframe=  240 fps=60 size=     768KiB time=00:00:08.00'), 768 * 1024)
+  assert.equal(ffmpegBytes('size=    1536kB time=00:00:30.00 bitrate= 419.4kbits/s'), 1536 * 1024)
+  assert.equal(ffmpegBytes('[youtube] abc: Downloading webpage'), undefined)
 })

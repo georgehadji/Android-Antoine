@@ -38,8 +38,6 @@ internal fun downloadArgv(request: DownloadRequest, outDir: String, tools: List<
             playlist = request.playlist,
             items = request.items,
             clip = request.clip,
-            // our ffmpeg copies video and has no encoder to re-cut it
-            exactCuts = false,
         ),
     )
     if (args.first() == "--load-info-json") return args + tools

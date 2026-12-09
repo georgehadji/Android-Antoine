@@ -23,11 +23,6 @@ data class DownloadOptions(
     /** Save only this part of the video. */
     val clip: Clip? = null,
     val ffmpegLocation: String? = null,
-    /**
-     * Cut a clip at the times asked, re-encoding around the cuts. Android's ffmpeg has no video encoder, so there
-     * the cuts land on the nearest keyframes instead.
-     */
-    val exactCuts: Boolean = true,
 )
 
 private val EXTENSION = Regex("""\.%\(ext\)s$""")
@@ -48,10 +43,9 @@ fun downloadArgs(opts: DownloadOptions): List<String> {
     args += opts.choice.args
     args += if (opts.playlist) "--yes-playlist" else "--no-playlist"
     args += listOf("--no-warnings", "-o", opts.outDir.replace("%", "%%").trimEnd('/') + "/" + name)
-    // only the part is fetched; with exactCuts, cuts land on keyframes made at the times asked, not the nearest ones
+    // only the part is fetched, copied as it is: it starts at the keyframe at or before the start, never re-encoded
     if (clip != null) {
         args += listOf("--download-sections", "*${plainNumber(clip.start)}-${clip.end?.let(::plainNumber) ?: "inf"}")
-        if (opts.exactCuts) args += "--force-keyframes-at-cuts"
     }
     if (opts.playlist && opts.items != null) args += listOf("--playlist-items", opts.items.joinToString(","))
     if (opts.ffmpegLocation != null) args += listOf("--ffmpeg-location", opts.ffmpegLocation)

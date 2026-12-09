@@ -18,15 +18,17 @@
       "output": "/x/100%%(id)s/%(title).60s [%(id)s]%(height& {}p|)s.%(ext)s"
     },
     {
-      "name": "a clip fetches only its part, cut at the times asked, under a name that says which part",
+      "name": "a clip fetches only its part, cut at keyframes without re-encoding, under a name that says which part",
       "opts": {"url": "https://youtu.be/abc", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "clip": {"start": 80, "end": 125}},
-      "has": [["--download-sections", "*80-125", "--force-keyframes-at-cuts"]],
+      "has": [["--download-sections", "*80-125"]],
+      "hasNot": ["--force-keyframes-at-cuts"],
       "output": "/out/%(title).60s [%(id)s]%(height& {}p|)s clip 1m20s-2m05s.%(ext)s"
     },
     {
       "name": "a clip with no end runs to the end of the video",
       "opts": {"url": "https://youtu.be/abc", "choice": {"kind": "video", "label": "best available · mp4", "args": ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]}, "outDir": "/out", "clip": {"start": 80}},
-      "has": [["--download-sections", "*80-inf", "--force-keyframes-at-cuts"]],
+      "has": [["--download-sections", "*80-inf"]],
+      "hasNot": ["--force-keyframes-at-cuts"],
       "output": "/out/%(title).60s [%(id)s]%(height& {}p|)s clip 1m20s-end.%(ext)s"
     },
     {

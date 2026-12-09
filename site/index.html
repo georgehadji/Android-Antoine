@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antoine: download any video. No ads, no fake buttons.</title>
+<meta name="description" content="Antoine downloads videos and mp3s from YouTube, X, Instagram, TikTok and 1,800+ other sites. No ads, no popups, no fake download buttons. Free for Windows.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#141518">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to download</a>
+
+<header class="top">
+  <a class="brand" href="./">
+    <svg class="logo" viewBox="0 0 290 50" width="145" height="25" aria-hidden="true" focusable="false">
+      <defs>
+        <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse">
+          <rect width="2.5" height="2.5" fill="currentColor"/>
+          <rect x="2.5" y="2.5" width="2.5" height="2.5" fill="currentColor"/>
+        </pattern>
+      </defs>
+      <g fill="currentColor">
+        <rect x="0" y="0" width="10" height="20"/><rect x="10" y="0" width="10" height="10"/><rect x="20" y="0" width="10" height="20"/>
+        <rect x="40" y="0" width="10" height="20"/><rect x="50" y="0" width="10" height="10"/><rect x="60" y="10" width="10" height="10"/><rect x="70" y="0" width="10" height="20"/>
+        <rect x="90" y="0" width="10" height="10"/><rect x="100" y="0" width="10" height="20"/><rect x="110" y="0" width="10" height="10"/>
+        <rect x="130" y="0" width="10" height="20"/><rect x="140" y="0" width="10" height="10"/><rect x="150" y="0" width="10" height="20"/>
+        <rect x="170" y="0" width="10" height="10"/><rect x="180" y="0" width="10" height="20"/><rect x="190" y="0" width="10" height="10"/>
+        <rect x="210" y="0" width="10" height="20"/><rect x="220" y="0" width="10" height="10"/><rect x="230" y="10" width="10" height="10"/><rect x="240" y="0" width="10" height="20"/>
+        <rect x="260" y="0" width="10" height="20"/><rect x="270" y="0" width="10" height="10"/><rect x="280" y="0" width="10" height="10"/>
+        <rect x="0" y="20" width="10" height="20"/><rect x="10" y="20" width="10" height="10"/><rect x="40" y="20" width="10" height="20"/>
+        <rect x="130" y="20" width="10" height="20"/><rect x="210" y="20" width="10" height="20"/><rect x="270" y="20" width="10" height="10"/><rect x="280" y="20" width="10" height="10"/>
+        <rect x="0" y="40" width="10" height="10"/><rect x="20" y="40" width="10" height="10"/><rect x="40" y="40" width="10" height="10"/><rect x="70" y="40" width="10" height="10"/>
+        <rect x="100" y="40" width="10" height="10"/><rect x="130" y="40" width="30" height="10"/><rect x="170" y="40" width="30" height="10"/>
+        <rect x="210" y="40" width="10" height="10"/><rect x="240" y="40" width="10" height="10"/><rect x="260" y="40" width="30" height="10"/>
+      </g>
+      <g fill="url(#shade)">
+        <rect x="20" y="20" width="10" height="20"/><rect x="70" y="20" width="10" height="20"/><rect x="100" y="20" width="10" height="20"/>
+        <rect x="150" y="20" width="10" height="20"/><rect x="180" y="20" width="10" height="20"/><rect x="240" y="20" width="10" height="20"/><rect x="260" y="20" width="10" height="20"/>
+      </g>
+    </svg>
+    <span class="sr-only">Antoine</span>
+  </a>
+  <a class="toplink" href="https://github.com/georgehadji/Antoine">Source on GitHub</a>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="title">
+    <div class="pitch">
+      <p class="prompt" aria-hidden="true"><span class="dollar">$</span> <span class="typed">paste. pick. done.</span></p>
+      <h1 id="title">No ads.<br>No fake buttons.<br><em>Just the file.</em></h1>
+      <p class="lede">Antoine downloads videos and mp3s from YouTube, X, Instagram, TikTok and 1,800+ other sites. Paste a link, pick a resolution or audio, and it saves.</p>
+
+      <div class="get" id="download" tabindex="-1">
+        <a class="btn" id="win-link" href="https://github.com/georgehadji/Antoine/releases/download/desktop-v0.1.19/Antoine-Setup-0.1.19.exe">
+          <svg class="arrow" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 1h4v7h3l-5 6-5-6h3z"/></svg>
+          Download for Windows
+        </a>
+        <p class="meta"><span id="win-version">Version 0.1.19</span> · <span id="win-size">145 MB</span> · free installer</p>
+        <p class="note">Windows may say it doesn't know the app. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+        <p class="note"><a href="https://github.com/georgehadji/Antoine/releases/latest">Release notes and older versions</a></p>
+      </div>
+    </div>
+
+    <figure class="term" role="img" aria-label="How Antoine works: paste a link, pick a format, and the file is saved.">
+      <div class="bar"><i></i><i></i><i></i><span>antoine</span></div>
+      <ol class="steps">
+        <li><span class="k">paste</span> <span class="v">youtu.be/dQw4w9WgXcQ</span></li>
+        <li><span class="k">pick</span> <span class="v">1080p · mp4</span> <span class="v alt">or mp3</span></li>
+        <li><span class="k">done</span> <span class="v">Downloads\video.mp4</span> <span class="ok">saved</span></li>
+      </ol>
+    </figure>
+  </section>
+
+  <section class="junk" aria-labelledby="junk-title">
+    <h2 id="junk-title">What you won't find here</h2>
+    <ul>
+      <li><s>DOWNLOAD NOW!!</s></li>
+      <li><s>Your PC is slow. Scan it</s></li>
+      <li><s>Allow notifications to continue</s></li>
+      <li><s>Install our toolbar</s></li>
+      <li><s>Wait 30 seconds</s></li>
+      <li><s>Sign up for free</s></li>
+    </ul>
+  </section>
+
+  <section class="feats" aria-labelledby="feats-title">
+    <h2 id="feats-title">What it does</h2>
+    <dl>
+      <div><dt>1,800+ sites</dt><dd>YouTube, X, Instagram, Threads, TikTok and many more, through yt&#8209;dlp.</dd></div>
+      <div><dt>Your format</dt><dd>Video at the resolution you pick, or audio as mp3.</dd></div>
+      <div><dt>Playlists</dt><dd>Save a whole playlist, or tick only the videos you want.</dd></div>
+      <div><dt>Clips</dt><dd>Give a start and an end. Keep only that part.</dd></div>
+      <div><dt>Transcripts</dt><dd>Turn a video into text and subtitles, on your own computer.</dd></div>
+      <div><dt>No account</dt><dd>Nothing to sign up for. Open source on GitHub.</dd></div>
+    </dl>
+  </section>
+
+  <section class="android" aria-labelledby="android-title">
+    <h2 id="android-title">Android</h2>
+    <div id="android-body">
+      <p><span class="tag">Coming soon</span> The Android app is on its way. It will install from GitHub through <a href="https://github.com/ImranR98/Obtainium">Obtainium</a>, which keeps it up to date.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Only download what you have the right to keep.</p>
+  <p><a href="https://github.com/georgehadji/Antoine">GitHub</a> · <a href="https://github.com/georgehadji/Antoine/releases">All releases</a> · <a href="https://github.com/georgehadji/Antoine/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/georgehadji/Antoine/blob/main/LICENSE">License</a></p>
+</footer>
+</body>
+</html>

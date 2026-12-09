@@ -33,7 +33,7 @@ async function updateAndroid() {
   const version = release.tag_name.slice("android-v".length);
   const body = document.getElementById("android-body");
   const intro = document.createElement("p");
-  intro.textContent = `Version ${version} is out. Add this repository to Obtainium to install it and get updates, or pick the APK for your phone on the release page. Needs Android 10 or later, 64-bit.`;
+  intro.textContent = `Version ${version} is out. Add it to Obtainium to install it and get updates, or download the APK for your phone. Needs Android 10 or later, 64-bit.`;
   const link = document.createElement("a");
   link.className = "btn";
   link.href = release.html_url;

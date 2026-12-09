@@ -51,7 +51,6 @@ a:hover { color: var(--text); }
 .brand { color: var(--text); display: inline-flex; padding: 0.6rem 0; }
 .brand:hover { color: var(--accent); }
 .logo { display: block; height: 1.5rem; width: auto; }
-.toplink { font-size: 0.875rem; padding: 0.75rem 0; white-space: nowrap; }
 
 /* hero */
 .hero {
@@ -98,7 +97,6 @@ h1 em { font-style: normal; color: var(--accent); }
 .arrow { flex: none; }
 .meta { margin: var(--s2) 0 0; font-size: 0.875rem; color: var(--text); }
 .note { margin: 0; font-size: 0.8125rem; color: var(--muted); max-width: 34rem; }
-.note > a:only-child { display: inline-block; padding: 0.35rem 0; }
 .note strong { color: var(--text); font-weight: 600; }
 
 /* faux terminal */
@@ -133,13 +131,6 @@ h2 {
 h2::before { content: "// "; color: var(--accent); }
 section + section { border-top: 1px solid var(--line); padding-block: var(--s5); }
 
-.junk ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
-.junk li {
-  border: 1px dashed var(--line); padding: 0.5rem 0.9rem; color: var(--muted); font-size: 0.9375rem;
-  overflow-wrap: anywhere;
-}
-.junk s { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
-
 .feats dl {
   margin: 0; display: grid; gap: var(--s4) var(--s5);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -159,7 +150,6 @@ section + section { border-top: 1px solid var(--line); padding-block: var(--s5);
   font-size: 0.8125rem; color: var(--muted);
 }
 .foot p { margin: 0 0 var(--s1); }
-.foot a { display: inline-block; padding: 0.35rem 0; }
 
 /* Mobile first: the rules above are the phone layout. These widen it. */
 @media (min-width: 30rem) {

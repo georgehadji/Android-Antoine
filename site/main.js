@@ -41,5 +41,22 @@ async function updateAndroid() {
   body.replaceChildren(intro, link);
 }
 
+// The demo's pick step: show the file a format would save.
+const savedName = document.getElementById("saved-name");
+const savedBadge = document.querySelector("#done-line .ok");
+document.querySelector(".picks").addEventListener("change", (event) => {
+  savedName.textContent = `Downloads\\video.${event.target.value}`;
+  savedBadge.classList.remove("pop");
+  void savedBadge.offsetWidth; // restart the animation
+  savedBadge.classList.add("pop");
+});
+
+// Confirm the download started. The link itself downloads; this only adds feedback.
+document.getElementById("win-link").addEventListener("click", (event) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  document.getElementById("win-status").textContent =
+    "Download started. Open the installer from your Downloads folder when it finishes.";
+});
+
 updateWindows().catch(() => {});
 updateAndroid().catch(() => {});

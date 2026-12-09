@@ -75,17 +75,26 @@
           <svg class="arrow" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 1h4v7h3l-5 6-5-6h3z"/></svg>
           Download for Windows
         </a>
+        <p class="status" id="win-status" role="status"></p>
         <p class="meta"><span id="win-version">Version 0.1.19</span> · <span id="win-size">145 MB</span> · free installer</p>
         <p class="note">Windows may say it doesn't know the app. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
       </div>
     </div>
 
-    <figure class="term" role="img" aria-label="How Antoine works: paste a link, pick a format, and the file is saved.">
-      <div class="bar"><i></i><i></i><i></i><span>antoine</span></div>
+    <figure class="term" aria-labelledby="demo-caption">
+      <figcaption id="demo-caption" class="sr-only">Try it: pick a format and see the file Antoine saves.</figcaption>
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>antoine</span></div>
       <ol class="steps">
         <li><span class="k">paste</span> <span class="v">youtu.be/dQw4w9WgXcQ</span></li>
-        <li><span class="k">pick</span> <span class="v">1080p · mp4</span> <span class="v alt">or mp3</span></li>
-        <li><span class="k">done</span> <span class="v">Downloads\video.mp4</span> <span class="ok">saved</span></li>
+        <li>
+          <span class="k" id="pick-label">pick</span>
+          <span class="picks" role="radiogroup" aria-labelledby="pick-label">
+            <label><input type="radio" name="format" value="mp4" checked><span>1080p</span></label>
+            <label><input type="radio" name="format" value="mp4"><span>720p</span></label>
+            <label><input type="radio" name="format" value="mp3"><span>mp3</span></label>
+          </span>
+        </li>
+        <li id="done-line" aria-live="polite"><span class="k">done</span> <span class="v" id="saved-name">Downloads\video.mp4</span> <span class="ok">saved</span></li>
       </ol>
     </figure>
   </section>

@@ -434,7 +434,7 @@ private fun share(context: Context, file: SavedFile) {
 internal fun start(context: Context, intent: Intent) {
     try {
         context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
+    } catch (ignored: ActivityNotFoundException) {
         // no app opens this type; nothing else to do here
     }
 }
@@ -463,6 +463,8 @@ private fun UpdateDialog(update: Update, updating: Boolean, onLater: () -> Unit,
                 TextButton(onClick = onUpdate, enabled = !updating) { Text(stringResource(R.string.update_now)) }
             }
         },
-        dismissButton = if (update.apk == null) null else ({ TextButton(onClick = onLater, enabled = !updating) { Text(stringResource(R.string.update_later)) } }),
+        dismissButton = if (update.apk == null) null else ({
+            TextButton(onClick = onLater, enabled = !updating) { Text(stringResource(R.string.update_later)) }
+        }),
     )
 }

@@ -65,7 +65,10 @@ private fun JobStatus(state: JobState) {
                 state.step != null -> Text(stringResource(R.string.processing, state.step), style = small)
                 total != null && total > 0 -> {
                     LinearProgressIndicator(progress = { (state.downloaded.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.downloaded_of, formatBytes(state.downloaded.toDouble()), formatBytes(total.toDouble())), style = small)
+                    Text(
+                        stringResource(R.string.downloaded_of, formatBytes(state.downloaded.toDouble()), formatBytes(total.toDouble())),
+                        style = small,
+                    )
                 }
                 else -> Text(stringResource(R.string.downloaded, formatBytes(state.downloaded.toDouble())), style = small)
             }

@@ -55,7 +55,7 @@ jobs:
       - run: pip install pytest==9.2.0 && python -m pytest -q ytdlp/src/test/python
       - run: >-
           ./gradlew --no-build-cache :core:test :ytdlp:testDebugUnitTest :app:testDebugUnitTest
-          :app:lintRelease :ytdlp:lintRelease :tools:lintRelease :app:assembleRelease
+          :app:lintRelease :ytdlp:lintRelease :tools:lintRelease :app:assembleRelease detekt
       - uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.run }}

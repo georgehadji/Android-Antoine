@@ -53,6 +53,7 @@ class JobRunner(
      * cancelled it, or Android's time limit failed it. Throws only when the caller is cancelled, and then the job
      * is Failed(Interrupted), so Retry can run it again.
      */
+    @Suppress("TooGenericExceptionCaught") // a failed save fails its job, not the app
     suspend fun run(job: Job) {
         if (!jobs.start(job.id)) return
         val dir = File(workRoot, job.id)
@@ -110,7 +111,7 @@ class JobRunner(
             val lost = AtomicBoolean(false)
             try {
                 return download(job, dir, lost)
-            } catch (e: OnlyMobileData) {
+            } catch (ignored: OnlyMobileData) {
                 // wait for Wi-Fi, a change of setting, or the user's OK
             } catch (e: FailureException) {
                 if (e.failure !is Failure.Network || (!lost.get() && connection.value != Connection.None)) throw e

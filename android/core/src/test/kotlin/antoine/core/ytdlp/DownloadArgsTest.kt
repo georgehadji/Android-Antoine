@@ -64,7 +64,10 @@ class DownloadArgsTest {
 
     @org.junit.jupiter.api.Test
     fun `without exact cuts a clip cuts at keyframes`() {
-        val opts = DownloadOptions(url = "https://x", choice = BEST_CHOICE, outDir = "/out", clip = antoine.core.clip.Clip(80.0, 125.0), exactCuts = false)
+        val opts = DownloadOptions(
+            url = "https://x", choice = BEST_CHOICE, outDir = "/out",
+            clip = antoine.core.clip.Clip(80.0, 125.0), exactCuts = false,
+        )
         val args = downloadArgs(opts)
         assertEquals("*80-125", args[args.indexOf("--download-sections") + 1])
         assertFalse("--force-keyframes-at-cuts" in args)

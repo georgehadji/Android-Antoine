@@ -34,7 +34,7 @@ object Thumbnails {
             } finally {
                 connection.disconnect()
             }
-        } catch (e: IOException) {
+        } catch (ignored: IOException) {
             return null
         }
         if (bytes.size > MAX_BYTES) return null

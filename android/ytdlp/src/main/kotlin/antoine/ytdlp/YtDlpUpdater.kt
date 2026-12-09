@@ -151,7 +151,7 @@ class YtDlpUpdater(
             ZipFile(file).use { zip ->
                 zip.getEntry("yt_dlp/version.py")?.let { entry -> zip.getInputStream(entry).use { it.readBytes().decodeToString() } }
             }?.let { VERSION.find(it)?.groupValues?.get(1) }
-        } catch (e: IOException) {
+        } catch (ignored: IOException) {
             null
         }
 

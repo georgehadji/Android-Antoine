@@ -54,7 +54,8 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         appendLine("Antoine ${info.versionName} (${info.longVersionCode})")
         appendLine("yt-dlp ${ytdlpVersion() ?: "not started"}")
-        appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull()}")
+        appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
+            "${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull()}")
         for (exit in exits()) {
             appendLine()
             appendLine("Exit ${Instant.ofEpochMilli(exit.timestamp)} ${exit.processName}: ${reasonName(exit.reason)} ${exit.description.orEmpty()}")

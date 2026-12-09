@@ -147,7 +147,11 @@ fun LazyListScope.picking(state: FlowState, form: PickForm, onDownload: () -> Un
             for ((kind, label) in listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio)) {
                 val rows = state.choices.withIndex().filter { it.value.kind == kind }
                 if (rows.isEmpty()) continue
-                Text(stringResource(label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                Text(
+                    stringResource(label),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+                )
                 for ((index, choice) in rows) {
                     val on = index == form.selected.intValue
                     Row(

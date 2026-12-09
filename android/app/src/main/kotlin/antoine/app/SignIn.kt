@@ -132,7 +132,7 @@ class SignInActivity : Activity() {
                     }
                     Cookies.Route.Browser -> try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    } catch (e: ActivityNotFoundException) {
+                    } catch (ignored: ActivityNotFoundException) {
                         Log.w(AntoineApp.TAG, "sign-in: no browser for ${uri.host}")
                     }
                 }

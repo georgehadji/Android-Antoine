@@ -75,7 +75,7 @@ class Settings(context: Context) {
     val history: List<String>
         get() = try {
             Json.decodeFromString<List<String>>(prefs.getString(HISTORY, null) ?: "[]")
-        } catch (e: SerializationException) {
+        } catch (ignored: SerializationException) {
             emptyList()
         }
 

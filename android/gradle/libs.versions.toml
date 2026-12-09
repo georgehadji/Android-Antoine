@@ -47,3 +47,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 chaquopy = { id = "com.chaquo.python", version.ref = "chaquopy" }
 android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
+# shortcut: an alpha, because 1.23 can't read Kotlin 2.x sources well; move to 2.0.0 once it is out
+detekt = { id = "dev.detekt", version = "2.0.0-alpha.7" }

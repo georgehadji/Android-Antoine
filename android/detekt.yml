@@ -1,0 +1,32 @@
+# Changes to detekt's default rules. Everything not named here keeps its default.
+# The code returns early from guard clauses, and Compose functions are long, PascalCase and full of sizes.
+config:
+  validation: true
+
+complexity:
+  CyclomaticComplexMethod:
+    allowedComplexity: 20
+  LongMethod:
+    allowedLines: 100
+  NestedBlockDepth:
+    allowedDepth: 5
+  TooManyFunctions:
+    allowedFunctionsPerFile: 20
+    allowedFunctionsPerClass: 15
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    active: false
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 150
+  ReturnCount:
+    active: false
+  # cookie lines are tab-separated, and escaped tabs read better than literal ones
+  StringShouldBeRawString:
+    active: false

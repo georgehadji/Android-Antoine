@@ -153,6 +153,7 @@ class MainViewModel(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // any probe failure becomes a Failed event
     private suspend fun probed(run: Int, url: String): Event = try {
         val result = source.probe(url, cookies()) { status ->
             // the probe reports from yt-dlp's thread

@@ -54,7 +54,10 @@ class BridgeTest {
         )
         assertEquals(Bridged.Event(DownloadEvent.Processing("Merger")), parseEvent("""{"type":"processing","step":"Merger"}"""))
         assertEquals(Bridged.Event(DownloadEvent.File("/out/a.mp4")), parseEvent("""{"type":"file","path":"/out/a.mp4"}"""))
-        assertEquals(Bridged.Status("[youtube] x: Downloading webpage"), parseEvent("""{"type":"status","text":"[youtube] x: Downloading webpage"}"""))
+        assertEquals(
+            Bridged.Status("[youtube] x: Downloading webpage"),
+            parseEvent("""{"type":"status","text":"[youtube] x: Downloading webpage"}"""),
+        )
         assertNull(parseEvent("""{"type":"something new"}"""))
     }
 

@@ -108,7 +108,8 @@ class Updater(
             }
         }
         check(file.inputStream().use(::sha256) == want) { "$name is not the file SHA256SUMS lists" }
-        val apk = checkNotNull(context.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)) { "$name is not an APK" }
+        val info = context.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)
+        val apk = checkNotNull(info) { "$name is not an APK" }
         val mine = installed
         check(apk.packageName == mine.packageName) { "$name is another app" }
         check(apk.longVersionCode > mine.longVersionCode) { "$name is not newer than this app" }
@@ -159,7 +160,7 @@ class Updater(
         prefs.getString(OFFER, null)?.let { Json.decodeFromString<Update>(it) }
             // installed since: no longer an offer
             ?.takeIf { compareVersions(it.version, installed.versionName.orEmpty()) > 0 }
-    } catch (e: SerializationException) {
+    } catch (ignored: SerializationException) {
         null
     }
 

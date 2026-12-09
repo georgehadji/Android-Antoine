@@ -8,4 +8,14 @@ plugins {
     alias(libs.plugins.chaquopy) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.baselineprofile) apply false
+    alias(libs.plugins.detekt) apply false
+}
+
+// detekt on every module, building on its defaults; `detekt.yml` holds only the changes
+subprojects {
+    apply(plugin = "dev.detekt")
+    extensions.configure<dev.detekt.gradle.extensions.DetektExtension> {
+        buildUponDefaultConfig = true
+        config.setFrom(rootProject.file("detekt.yml"))
+    }
 }

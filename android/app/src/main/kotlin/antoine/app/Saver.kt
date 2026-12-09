@@ -21,6 +21,7 @@ import java.io.FileInputStream
  * duplicate ("name (1).mp4"), so a user's file is never replaced. The runner deletes the work folder after.
  */
 class Saver(private val resolver: ContentResolver) : FileStore {
+    @Suppress("TooGenericExceptionCaught") // any failure removes the half-written file, then rethrows
     override suspend fun save(path: String, kind: ChoiceKind): SavedFile = withContext(Dispatchers.IO) {
         val file = File(path)
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension)

@@ -667,11 +667,12 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - `SECURITY.md`, the issue form and `fastlane/metadata/android/en-US/` are in the repo.
 - Gradle dependency verification: `android/gradle/verification-metadata.xml` pins a SHA-256 for every dependency and plugin. A changed hash fails the build. aapt2 differs by OS, so the Linux jar's hash, taken from Google Maven, sits beside the Windows one.
 - CI compiles the instrumented tests too. One had stopped compiling and nothing noticed.
+- detekt runs in CI and in the release build, and a finding fails both. It is 2.0.0-alpha.7, because the stable 1.23 predates Kotlin 2.5. `android/detekt.yml` fits the defaults to this code: guard clauses with early returns, Compose's long PascalCase functions, and lines up to 150 characters. The few deliberate broad catches carry a `@Suppress` with the reason.
 - Not done yet:
   - the release key, its certificate pin and the `android-release` environment;
   - private vulnerability reporting, which is off on GitHub;
   - registering the package and key for developer verification;
-  - detekt, the CycloneDX list, the nightly device matrix and canary, and a MobSF scan;
+  - the CycloneDX list, the nightly device matrix and canary, and a MobSF scan;
   - screenshots for the store metadata.
 
 ### 3.8 `app/share` and settings

@@ -29,11 +29,9 @@ class AntoineApp : Application() {
             // Python's first start takes about a second. A failure here comes back, in yt-dlp's words, in the first job
             runCatching { graph.ytdlp.warm() }.onFailure { Log.w(TAG, "yt-dlp did not start", it) }
             // at most once a day; a new version loads at the next start
-            try {
-                graph.ytdlp.update()?.let { Log.i(TAG, "yt-dlp update downloaded: ${it.name}") }
-            } catch (e: Exception) {
-                Log.w(TAG, "yt-dlp update check failed: $e")
-            }
+            runCatching { graph.ytdlp.update() }
+                .onSuccess { it?.let { Log.i(TAG, "yt-dlp update downloaded: ${it.name}") } }
+                .onFailure { Log.w(TAG, "yt-dlp update check failed: $it") }
         }
     }
 

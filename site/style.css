@@ -51,14 +51,13 @@ a:hover { color: var(--text); }
 .brand { color: var(--text); display: inline-flex; padding: 0.6rem 0; }
 .brand:hover { color: var(--accent); }
 .logo { display: block; height: 1.5rem; width: auto; }
-.toplink { font-size: 0.875rem; padding: 0.75rem 0; }
+.toplink { font-size: 0.875rem; padding: 0.75rem 0; white-space: nowrap; }
 
 /* hero */
 .hero {
   display: grid; gap: var(--s5);
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   align-items: center;
-  padding-block: var(--s5) var(--s6);
+  padding-block: var(--s3) var(--s5);
 }
 .prompt { margin: 0 0 var(--s3); color: var(--muted); font-size: 1rem; }
 .dollar { color: var(--accent); }
@@ -82,12 +81,13 @@ h1 {
 h1 em { font-style: normal; color: var(--accent); }
 .lede { max-width: 38rem; margin: var(--s3) 0 var(--s4); color: var(--muted); font-size: 1.0625rem; }
 
-.get { display: grid; gap: var(--s1); justify-items: start; }
+.get { display: grid; gap: var(--s1); justify-items: stretch; }
 .btn {
-  display: inline-flex; align-items: center; gap: 0.75rem;
-  min-height: 3.5rem; padding: 1rem 1.75rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem;
+  width: calc(100% - 6px); /* leave room for the offset shadow */
+  min-height: 3.5rem; padding: 1rem 1.25rem;
   background: var(--accent); color: var(--bg);
-  font: 700 1.125rem/1 var(--mono); letter-spacing: -0.01em; text-decoration: none;
+  font: 700 1rem/1.2 var(--mono); letter-spacing: -0.01em; text-decoration: none;
   border-radius: 2px;
   box-shadow: 6px 6px 0 var(--text);
   transition: transform 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms;
@@ -105,7 +105,6 @@ h1 em { font-style: normal; color: var(--accent); }
 .term {
   margin: 0; background: var(--surface); border: 1px solid var(--line);
   box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 106, 43, 0.08);
-  transform: rotate(1.2deg);
 }
 .bar {
   display: flex; align-items: center; gap: 6px; padding: 0.6rem 0.8rem;
@@ -137,12 +136,13 @@ section + section { border-top: 1px solid var(--line); padding-block: var(--s5);
 .junk ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
 .junk li {
   border: 1px dashed var(--line); padding: 0.5rem 0.9rem; color: var(--muted); font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 .junk s { text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 
 .feats dl {
   margin: 0; display: grid; gap: var(--s4) var(--s5);
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 .feats dt { font-weight: 700; font-size: 1.125rem; margin-bottom: 0.25rem; }
 .feats dd { margin: 0; color: var(--muted); }
@@ -161,14 +161,14 @@ section + section { border-top: 1px solid var(--line); padding-block: var(--s5);
 .foot p { margin: 0 0 var(--s1); }
 .foot a { display: inline-block; padding: 0.35rem 0; }
 
-@media (max-width: 52rem) {
-  .hero { grid-template-columns: 1fr; padding-block: var(--s3) var(--s5); gap: var(--s5); }
-  .term { transform: none; }
+/* Mobile first: the rules above are the phone layout. These widen it. */
+@media (min-width: 30rem) {
+  .get { justify-items: start; }
+  .btn { width: auto; padding-inline: 1.75rem; font-size: 1.125rem; }
 }
-@media (max-width: 30rem) {
-  .btn { width: calc(100% - 6px); justify-content: center; }
-  .get { justify-items: stretch; }
-  .typed { animation: none; border-right: 0; width: auto; }
+@media (min-width: 52rem) {
+  .hero { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); padding-block: var(--s5) var(--s6); }
+  .term { transform: rotate(1.2deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -156,7 +156,7 @@ class ScreensTest {
         var abouts = 0
         rule.setContent {
             AntoineTheme {
-                SettingsScreen(antoine.app.MobileData.Ask, signedIn = false, {}, {}, {}, { reports++ }, { abouts++ }, {})
+                SettingsScreen(antoine.app.MobileData.Ask, signedIn = false, {}, {}, {}, { reports++ }, { abouts++ }, onClose = {})
             }
         }
         rule.onNodeWithText("Report a problem").performScrollTo().performClick()

@@ -665,12 +665,13 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - The in-app updater (`Updater.kt`) reads the releases once a day, offers betas only when Settings says so, and only says "update it elsewhere" when another installer manages the app. It downloads over HTTPS into private storage, not through DownloadManager: an APK of about 23 MB needs no system download, and the file never sits in shared storage.
 - The updater checked out end to end on the Android 17 emulator, against a test server through `adb reverse`. Version 1 updated itself to version 2. An APK signed by another key was refused, and the app stayed on version 2.
 - `SECURITY.md`, the issue form and `fastlane/metadata/android/en-US/` are in the repo.
+- Gradle dependency verification: `android/gradle/verification-metadata.xml` pins a SHA-256 for every dependency and plugin. A changed hash fails the build. aapt2 differs by OS, so the Linux jar's hash, taken from Google Maven, sits beside the Windows one.
+- CI compiles the instrumented tests too. One had stopped compiling and nothing noticed.
 - Not done yet:
-  - publishing the natives release, which CI needs;
   - the release key, its certificate pin and the `android-release` environment;
   - private vulnerability reporting, which is off on GitHub;
   - registering the package and key for developer verification;
-  - detekt, Gradle dependency verification, the CycloneDX list, the nightly device matrix and canary, and a MobSF scan;
+  - detekt, the CycloneDX list, the nightly device matrix and canary, and a MobSF scan;
   - screenshots for the store metadata.
 
 ### 3.8 `app/share` and settings

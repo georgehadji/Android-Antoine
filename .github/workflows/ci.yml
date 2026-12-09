@@ -65,4 +65,5 @@ jobs:
       - run: >-
           ./gradlew :core:test :ytdlp:testDebugUnitTest :app:testDebugUnitTest
           :app:lintRelease :ytdlp:lintRelease :tools:lintRelease :app:assembleRelease
+          :app:compileDebugAndroidTestKotlin :ytdlp:compileDebugAndroidTestKotlin
       - run: bash scripts/size-budget.sh app/build/outputs/apk/release/*.apk

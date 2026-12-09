@@ -146,17 +146,21 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.close)) } },
         )
     } else if (update != null && !later) {
-        UpdateDialog(update!!, updating, onLater = { later = true }) {
+        // the daily check can clear the offer while the dialog is up
+        val offer = update!!
+        UpdateDialog(offer, updating, onLater = { later = true }) {
             updating = true
             scope.launch {
                 try {
-                    val file = withContext(Dispatchers.IO) { graph.updater.download(update!!) }
-                    graph.updater.install(file)
+                    withContext(Dispatchers.IO) { graph.updater.install(graph.updater.download(offer)) }
                 } catch (e: IOException) {
                     Log.w(AntoineApp.TAG, "the update download failed", e)
                     Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
                 } catch (e: IllegalStateException) {
                     Log.w(AntoineApp.TAG, "the update failed a check", e)
+                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
+                } catch (e: SecurityException) {
+                    Log.w(AntoineApp.TAG, "Android refused the update", e)
                     Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
                 } finally {
                     updating = false
@@ -178,7 +182,7 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
         SettingsScreen(
             mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut, report, { about = true },
             betas = betas,
-            onBetas = { graph.settings.betas = it; betas = it },
+            onBetas = { graph.settings.betas = it; betas = it; graph.updater.forget() },
         ) { settings = false }
         return
     }

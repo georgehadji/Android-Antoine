@@ -1,5 +1,8 @@
 package antoine.app
 
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,6 +25,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.time.Duration.Companion.days
@@ -48,6 +52,17 @@ class Updater(
         get() = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     private val offer = MutableStateFlow(saved())
     val available: StateFlow<Update?> = offer.asStateFlow()
+
+    init {
+        // the last update's APK: installed by now, or given up on
+        if (offer.value == null) dir.deleteRecursively()
+    }
+
+    /** The betas setting changed: drop the offer, and check again at the next start instead of tomorrow. */
+    fun forget() {
+        prefs.edit().remove(OFFER).remove(CHECKED).apply()
+        offer.value = null
+    }
 
     /** Blocking: call it off the main thread. Offline or refused, the next try is tomorrow. */
     fun checkIfDue() {
@@ -78,17 +93,31 @@ class Updater(
         dir.deleteRecursively()
         dir.mkdirs()
         val file = File(dir, "update.apk")
-        file.writeBytes(fetch(url, APK_MAX))
+        // straight to the file: an APK held in memory can be more than a small phone's heap
+        open(url) { input ->
+            file.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > APK_MAX) throw IOException("$url is over $APK_MAX bytes")
+                    out.write(buffer, 0, n)
+                }
+            }
+        }
         check(file.inputStream().use(::sha256) == want) { "$name is not the file SHA256SUMS lists" }
         val apk = checkNotNull(context.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNING_CERTIFICATES)) { "$name is not an APK" }
         val mine = installed
         check(apk.packageName == mine.packageName) { "$name is another app" }
         check(apk.longVersionCode > mine.longVersionCode) { "$name is not newer than this app" }
-        check(signers(apk) == signers(mine)) { "$name is signed by another key" }
+        // some Android versions don't read an APK file's signers (null): Android itself still refuses another key at install
+        signers(apk)?.let { check(it == signers(mine)) { "$name is signed by another key" } }
         return file
     }
 
-    /** Hands the APK to Android. The first time, Android asks the user to allow installs from this app. */
+    /** Blocking: it copies the APK to Android. The first time, Android asks the user to allow installs from this app. */
     fun install(file: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -97,15 +126,21 @@ class Updater(
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            session.openWrite("antoine.apk", 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("antoine.apk", 0, file.length()).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                // mutable: the system adds the status to it
+                val done = Intent(context, InstallReceiver::class.java)
+                val pending = PendingIntent.getBroadcast(context, id, done, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                session.commit(pending.intentSender)
             }
-            // mutable: the system adds the status to it
-            val done = Intent(context, InstallReceiver::class.java)
-            val pending = PendingIntent.getBroadcast(context, id, done, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            session.commit(pending.intentSender)
+        } catch (e: IOException) {
+            // a half-written session would keep its copy of the APK
+            installer.abandonSession(id)
+            throw e
         }
     }
 
@@ -129,6 +164,12 @@ class Updater(
     }
 
     private fun fetch(url: String, max: Int): ByteArray {
+        val bytes = open(url) { it.readAtMost(max + 1) }
+        if (bytes.size > max) throw IOException("$url is over $max bytes")
+        return bytes
+    }
+
+    private fun <T> open(url: String, read: (InputStream) -> T): T {
         // HttpURLConnection follows a redirect only to the same scheme: an https link stays https
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT
@@ -137,9 +178,7 @@ class Updater(
         connection.setRequestProperty("User-Agent", "Antoine")
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("$url: HTTP ${connection.responseCode}")
-            val bytes = connection.inputStream.use { it.readAtMost(max + 1) }
-            if (bytes.size > max) throw IOException("$url is over $max bytes")
-            return bytes
+            return connection.inputStream.use(read)
         } finally {
             connection.disconnect()
         }
@@ -211,7 +250,21 @@ class InstallReceiver : BroadcastReceiver() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
-                confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    ?: return
+                val state = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+                if (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } else {
+                    // Android blocks a screen opened from the background: the user left during the download
+                    val open = PendingIntent.getActivity(context, 0, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    val notification = Notification.Builder(context, AntoineApp.CHANNEL_DONE)
+                        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                        .setContentTitle(context.getString(R.string.update_confirm))
+                        .setAutoCancel(true)
+                        .setContentIntent(open)
+                        .build()
+                    context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification)
+                }
             }
             // Android replaces the process; nothing to do
             PackageInstaller.STATUS_SUCCESS -> Unit
@@ -220,5 +273,10 @@ class InstallReceiver : BroadcastReceiver() {
                 Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private companion object {
+        // job notifications use the job id's hash
+        const val NOTIFICATION = -37
     }
 }

@@ -38,6 +38,18 @@ jobs:
         run: |
           name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
           [ "android-v$name" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME but versionName $name"; exit 1; }
+      - name: The versionCode is above every earlier release's
+        # Android and the in-app updater refuse an APK whose versionCode did not go up
+        run: |
+          set -euo pipefail
+          read_code() { sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p'; }
+          code=$(read_code < app/build.gradle.kts)
+          git fetch -q --depth=1 origin 'refs/tags/android-v*:refs/tags/android-v*'
+          for tag in $(git tag --list 'android-v*'); do
+            [ "$tag" = "$GITHUB_REF_NAME" ] && continue
+            old=$(git show "$tag:android/app/build.gradle.kts" | read_code)
+            [ "$code" -gt "${old:-0}" ] || { echo "::error::versionCode $code is not above $tag's $old"; exit 1; }
+          done
       - run: bash ytdlp/fetch.sh
       - run: bash tools/fetch.sh
       - run: pip install pytest==9.2.0 && python -m pytest -q ytdlp/src/test/python

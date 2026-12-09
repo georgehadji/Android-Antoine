@@ -101,6 +101,7 @@
     <string name="update_now">Update</string>
     <string name="update_later">Later</string>
     <string name="update_failed">The update didn’t install. Antoine offers it again tomorrow.</string>
+    <string name="update_confirm">Tap to finish updating Antoine</string>
     <string name="updates_title">Updates</string>
     <string name="updates_betas">Offer beta versions</string>
     <string name="privacy_title">Privacy</string>

@@ -99,7 +99,7 @@ class DebugActivity : Activity() {
             val result = runCatching {
                 updater.checkIfDue()
                 val update = checkNotNull(updater.available.value) { "no update offered" }
-                updater.download(update).also { runOnUiThread { updater.install(it) } }
+                updater.download(update).also(updater::install)
             }
             runOnUiThread { note.text = result.fold({ "update: installing ${it.length()} bytes" }, { "update: $it" }) }
         }.start()

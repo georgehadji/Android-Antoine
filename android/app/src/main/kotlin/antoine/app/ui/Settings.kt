@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,6 +43,8 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onReport: () -> Unit,
     onAbout: () -> Unit,
+    betas: Boolean = false,
+    onBetas: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize()) {
@@ -80,6 +84,18 @@ fun SettingsScreen(
             } else {
                 Text(stringResource(R.string.signed_out))
                 Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
+            }
+            Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = betas, onValueChange = onBetas, role = Role.Switch),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.updates_betas), Modifier.weight(1f))
+                Switch(checked = betas, onCheckedChange = null)
             }
             Text(stringResource(R.string.help_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.report_hint))

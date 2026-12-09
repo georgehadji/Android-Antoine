@@ -41,3 +41,28 @@ jobs:
         working-directory: desktop
       - run: npm run build
         working-directory: desktop
+  android:
+    # the Android app (docs/ANDROID-PLAN.md §7.1): the core fixtures, the bridge on desktop Python, unit tests,
+    # Lint, and the release APKs held to the size budget (§7.5). Instrumented tests run in the nightly job.
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      # Chaquopy builds with the same Python the app runs; the bridge's tests use it too
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: gradle/actions/setup-gradle@v5
+      - run: bash ytdlp/fetch.sh
+      - run: bash tools/fetch.sh
+      - run: pip install pytest==9.2.0 && python -m pytest -q ytdlp/src/test/python
+      - run: >-
+          ./gradlew :core:test :ytdlp:testDebugUnitTest :app:testDebugUnitTest
+          :app:lintRelease :ytdlp:lintRelease :tools:lintRelease :app:assembleRelease
+      - run: bash scripts/size-budget.sh app/build/outputs/apk/release/*.apk

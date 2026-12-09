@@ -1,5 +1,6 @@
 package antoine.app
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
@@ -15,6 +16,8 @@ import java.time.Instant
  * (docs/ANDROID-PLAN.md §7.2). Android gives the exit reasons and the ANR traces; a Java crash's stack trace is
  * ours to keep, in [crashFile].
  */
+// exits() is empty below API 30, so the ApplicationExitInfo calls never run on Android 10
+@SuppressLint("NewApi", "InlinedApi")
 class Diagnostics(private val context: Context, private val ytdlpVersion: () -> String?) {
     private val crashFile = File(context.filesDir, "crash.txt")
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)

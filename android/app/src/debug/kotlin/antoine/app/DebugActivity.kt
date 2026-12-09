@@ -79,7 +79,7 @@ class DebugActivity : Activity() {
             insets
         }
         setContentView(ScrollView(this).apply { addView(root) })
-        // for adb: am start ... --es url <link> --es go video|mp3|720|retry
+        // for adb: am start ... --es url <link> --es go video|mp3|720|retry, or --es go update --es api <releases url>
         if (savedInstanceState == null) {
             when (extras?.getString("go")) {
                 "video" -> submit(url.text.toString(), BEST_CHOICE)
@@ -87,8 +87,22 @@ class DebugActivity : Activity() {
                 // a smaller file for the kill-and-retry check
                 "retry" -> retryFailed()
                 "720" -> submit(url.text.toString(), BEST_CHOICE.copy(args = listOf("-f", "bv*[height<=720]+ba/b", "--merge-output-format", "mp4")))
+                // the whole updater against a test server: check, download, verify, install
+                "update" -> extras.getString("api")?.let(::update)
             }
         }
+    }
+
+    private fun update(api: String) {
+        val updater = Updater(this, betas = { true }, api = api)
+        Thread {
+            val result = runCatching {
+                updater.checkIfDue()
+                val update = checkNotNull(updater.available.value) { "no update offered" }
+                updater.download(update).also { runOnUiThread { updater.install(it) } }
+            }
+            runOnUiThread { note.text = result.fold({ "update: installing ${it.length()} bytes" }, { "update: $it" }) }
+        }.start()
     }
 
     override fun onStart() {

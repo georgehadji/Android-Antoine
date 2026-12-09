@@ -121,6 +121,19 @@ click the theme control in the footer to cycle through `auto`, `light`, and
 
 <img src="assets/download-options.png" alt="Antoine format picker — resolutions with estimated file sizes, plus audio-only mp3" width="100%">
 
+## Android
+
+The Android app does the same on a phone: share or paste a link, pick a
+resolution or mp3, and the file lands in Downloads or Music. Its releases are
+tagged `android-v…` on GitHub, with one APK per ABI and a `SHA256SUMS` file.
+
+- Needs Android 10 or later on a 64-bit phone (arm64-v8a or x86_64). Phones
+  with a 32-bit-only system are not supported.
+- **Privacy:** it connects only to the sites you download from, to GitHub for
+  yt-dlp and app updates, and to Google when you sign in to YouTube. It
+  collects nothing. A crash report leaves the phone only if you share it.
+- Security problems: see [SECURITY.md](SECURITY.md).
+
 ## How it works
 
 - Powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp). On first run,

@@ -1,0 +1,22 @@
+Share or paste a link. Pick a resolution or mp3. The file lands in Downloads or Music.
+
+Antoine runs yt-dlp on your phone, so it works with YouTube, X, Instagram, Threads, TikTok and 1,800 other sites.
+
+<b>What it does</b>
+<ul>
+<li>Videos at the resolution you pick, or audio as mp3</li>
+<li>Whole playlists, or the items you tick</li>
+<li>Clips: give a start and an end</li>
+<li>Downloads keep going with the screen off, and resume after a lost connection</li>
+<li>Asks before big downloads on mobile data</li>
+<li>Sign in to YouTube only if it asks you to prove you aren't a bot</li>
+<li>yt-dlp updates itself, with its signature checked, so sites keep working</li>
+</ul>
+
+<b>Privacy</b>
+Antoine connects only to the sites you download from, to GitHub for yt-dlp and app updates, and to Google when you sign in to YouTube. It collects nothing and sends nothing about you. A crash report is only sent if you share it yourself.
+
+<b>Fair use</b>
+Only download what you have the right to keep.
+
+Needs Android 10 or later on a 64-bit phone (arm64 or x86_64).

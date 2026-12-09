@@ -1,0 +1,34 @@
+name: Bug report
+description: Something went wrong, or a download failed.
+labels: [bug]
+body:
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      options:
+        - Android
+        - Desktop (Windows)
+        - Terminal
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got instead. Leave out links you'd rather keep private; the site's name is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics report (Android)
+      description: |
+        In the app, open Settings and tap **Report a problem**, then paste the text here.
+        It lists the versions, your phone's model and why the app last stopped. Read it before you paste it, and cut anything you'd rather keep private.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version (desktop and terminal)
+      description: The Android report already has it.

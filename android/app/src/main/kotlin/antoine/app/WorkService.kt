@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
+import antoine.app.ui.MainActivity
 import antoine.core.Failure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,7 +156,7 @@ class WorkService : Service() {
     }
 
     private fun openApp() =
-        PendingIntent.getActivity(this, 0, Intent(this, DebugActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     companion object {
         private const val ONGOING = 1

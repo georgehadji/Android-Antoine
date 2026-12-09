@@ -83,6 +83,11 @@ class Settings(context: Context) {
         prefs.edit().putString(HISTORY, Json.encodeToString(links)).apply()
     }
 
+    /** The updater offers betas only when this is on (docs/ANDROID-PLAN.md §7.5). */
+    var betas: Boolean
+        get() = prefs.getBoolean(BETAS, false)
+        set(value) = prefs.edit().putBoolean(BETAS, value).apply()
+
     /** The fair-use note shows once, at the first start. */
     var noteSeen: Boolean
         get() = prefs.getBoolean(NOTE_SEEN, false)
@@ -90,6 +95,7 @@ class Settings(context: Context) {
 
     private companion object {
         const val NOTE_SEEN = "note_seen"
+        const val BETAS = "betas"
         const val MOBILE_DATA = "mobile_data"
         const val HISTORY = "history"
     }

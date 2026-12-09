@@ -3,6 +3,7 @@ package antoine.app.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import antoine.core.readAtMost
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,7 +30,7 @@ object Thumbnails {
             connection.readTimeout = TIMEOUT_MS
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-                connection.inputStream.use { it.readNBytes(MAX_BYTES + 1) }
+                connection.inputStream.use { it.readAtMost(MAX_BYTES + 1) }
             } finally {
                 connection.disconnect()
             }

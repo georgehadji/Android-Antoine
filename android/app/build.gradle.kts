@@ -20,7 +20,16 @@ android {
         versionCode = 1
         versionName = "0.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // one APK per ABI (§7.5): the updater fetches the one for the phone, and each stays inside the size budget
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     // libffmpeg.so and libqjs.so are executables: Android must extract them to nativeLibraryDir (§3.2)

@@ -8,25 +8,26 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,11 +66,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import antoine.app.AntoineApp
 import antoine.app.AppGraph
 import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.R
 import antoine.app.SignInActivity
+import antoine.app.Update
 import antoine.app.Waiting
 import antoine.core.Failure
 import antoine.core.SavedFile
@@ -80,12 +84,13 @@ import antoine.core.format.formatDuration
 import antoine.core.url.firstUrl
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
+import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration.Companion.milliseconds
 
 /** What the screens can ask for besides core's events. */
 class Actions(
@@ -107,7 +112,7 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     // progress reaches the screen 4 times a second at most. Not sample(): its ticker woke the main thread 4 times a
     // second even with nothing running (§6 CPU). A StateFlow drops the values that come in during the pause.
     val sampled = remember(graph) { graph.jobs.jobs.transform { emit(it); delay(250.milliseconds) } }
-    val list by sampled.collectAsStateWithLifecycle(graph.jobs.jobs.value)
+    val list by sampled.collectAsStateWithLifecycle(remember(graph) { graph.jobs.jobs.value })
     var settings by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
@@ -119,6 +124,11 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     // null until checked
     var stopped by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(Unit) { if (stopped == null) stopped = withContext(Dispatchers.IO) { graph.diagnostics.stoppedUnexpectedly() } }
+    // once a day at most (Updater); "Later" holds until the next start
+    val update by graph.updater.available.collectAsStateWithLifecycle()
+    var later by rememberSaveable { mutableStateOf(false) }
+    var updating by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { graph.updater.checkIfDue() } }
     if (note) {
         AlertDialog(
             onDismissRequest = {},
@@ -135,6 +145,25 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
             confirmButton = { TextButton(onClick = { report(); close() }) { Text(stringResource(R.string.share_report)) } },
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.close)) } },
         )
+    } else if (update != null && !later) {
+        UpdateDialog(update!!, updating, onLater = { later = true }) {
+            updating = true
+            scope.launch {
+                try {
+                    val file = withContext(Dispatchers.IO) { graph.updater.download(update!!) }
+                    graph.updater.install(file)
+                } catch (e: IOException) {
+                    Log.w(AntoineApp.TAG, "the update download failed", e)
+                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
+                } catch (e: IllegalStateException) {
+                    Log.w(AntoineApp.TAG, "the update failed a check", e)
+                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
+                } finally {
+                    updating = false
+                    later = true
+                }
+            }
+        }
     }
     if (about) {
         BackHandler { about = false }
@@ -145,7 +174,12 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
         val mobileData by graph.settings.mobileData.collectAsStateWithLifecycle()
         val signedIn by graph.cookies.signedIn.collectAsStateWithLifecycle()
         BackHandler { settings = false }
-        SettingsScreen(mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut, report, { about = true }) { settings = false }
+        var betas by remember { mutableStateOf(graph.settings.betas) }
+        SettingsScreen(
+            mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut, report, { about = true },
+            betas = betas,
+            onBetas = { graph.settings.betas = it; betas = it },
+        ) { settings = false }
         return
     }
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
@@ -399,4 +433,32 @@ internal fun start(context: Context, intent: Intent) {
     } catch (e: ActivityNotFoundException) {
         // no app opens this type; nothing else to do here
     }
+}
+
+/** A newer release: update now, or later. When another installer manages the app, it only says so. */
+@Composable
+private fun UpdateDialog(update: Update, updating: Boolean, onLater: () -> Unit, onUpdate: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = { if (!updating) onLater() },
+        title = { Text(stringResource(R.string.update_title, update.version)) },
+        text = {
+            Text(
+                stringResource(
+                    when {
+                        update.apk == null -> R.string.update_elsewhere
+                        updating -> R.string.update_downloading
+                        else -> R.string.update_text
+                    },
+                ),
+            )
+        },
+        confirmButton = {
+            if (update.apk == null) {
+                TextButton(onClick = onLater) { Text(stringResource(R.string.ok)) }
+            } else {
+                TextButton(onClick = onUpdate, enabled = !updating) { Text(stringResource(R.string.update_now)) }
+            }
+        },
+        dismissButton = if (update.apk == null) null else ({ TextButton(onClick = onLater, enabled = !updating) { Text(stringResource(R.string.update_later)) } }),
+    )
 }

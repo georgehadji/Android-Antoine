@@ -4,6 +4,8 @@ import antoine.core.verify.TRUSTED_KEYS
 import antoine.core.verify.TrustedKey
 import antoine.core.verify.checksumFor
 import antoine.core.verify.verifyDetachedSignature
+import antoine.core.readAtMost
+import antoine.core.sha256
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -164,20 +166,10 @@ class YtDlpUpdater(
             return false
         }
 
-        private fun sha256(file: File): String = MessageDigest.getInstance("SHA-256").run {
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    update(buffer, 0, read)
-                }
-            }
-            digest().toHex()
-        }
+        private fun sha256(file: File): String = file.inputStream().use(::sha256)
 
         private fun InputStream.readAtMost(limit: Int, name: String): ByteArray {
-            val bytes = readNBytes(limit + 1)
+            val bytes = readAtMost(limit + 1)
             if (bytes.size > limit) throw IOException("yt-dlp's $name is over $limit bytes")
             return bytes
         }

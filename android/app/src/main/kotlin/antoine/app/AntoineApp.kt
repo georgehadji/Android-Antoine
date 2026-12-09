@@ -53,6 +53,7 @@ class AppGraph(context: Context) {
     val connection = ConnectionMonitor(context).connection
     val cookies = Cookies(context)
     val diagnostics = Diagnostics(context) { ytdlp.version() }
+    val updater = Updater(context, settings::betas)
 
     // filesDir, not the cache: Android may clear the cache mid-download, or delete a .part kept for Retry
     val runner = JobRunner(

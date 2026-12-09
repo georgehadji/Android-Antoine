@@ -94,6 +94,15 @@
     <string name="about_version">Version %1$s</string>
     <string name="fair_use_title">Use it fairly</string>
     <string name="fair_use">Download only what you have the right to keep: your own videos, ones under a free licence, or ones the site lets you save. Respect each site’s terms and the people who made the video.</string>
+    <string name="update_title">Antoine %1$s is available</string>
+    <string name="update_text">Install it now? Your downloads, settings and sign-in stay.</string>
+    <string name="update_elsewhere">Update it in the app you installed Antoine from.</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_failed">The update didn’t install. Antoine offers it again tomorrow.</string>
+    <string name="updates_title">Updates</string>
+    <string name="updates_betas">Offer beta versions</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy">Antoine connects only to the sites you download from, to GitHub for yt-dlp and app updates, and to Google when you sign in to YouTube. It collects nothing and sends nothing about you.</string>
     <string name="licences_title">Open-source parts</string>

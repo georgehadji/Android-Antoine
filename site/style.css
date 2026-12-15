@@ -1,3 +1,12 @@
+/* Departure Mono by Helena Zhang, SIL OFL 1.1 (fonts/DepartureMono-LICENSE.txt). One weight only. */
+@font-face {
+  font-family: "Departure Mono";
+  src: url("fonts/DepartureMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Terminal poster. Fonts are local on purpose: the page makes no third-party requests except GitHub's release API. */
 :root {
   color-scheme: dark light;
@@ -11,7 +20,7 @@
   --ok-ink: #7fd18b;
   --scan: rgba(255, 255, 255, 0.025);
   --glow: rgba(255, 106, 43, 0.13);
-  --mono: "Cascadia Mono", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --mono: "Departure Mono", "Cascadia Mono", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --s1: 0.5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2rem; --s5: 3rem; --s6: 5rem;
   --max: 72rem;
@@ -50,7 +59,8 @@ body {
   background-size: 100% 4px, auto;
 }
 /* Mono where the page speaks the product's language; the system face for reading. */
-h1, h2, .btn, .meta, .flow, .lead strong { font-family: var(--mono); }
+/* The pixel face has one weight: never fake bold, never squeeze the grid. */
+h1, h2, .btn, .meta, .flow, .lead strong { font-family: var(--mono); font-weight: 400; letter-spacing: 0; font-synthesis: none; }
 
 a { color: var(--text); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
@@ -81,10 +91,8 @@ a { color: var(--text); text-decoration-thickness: 1px; text-underline-offset: 0
 }
 h1 {
   margin: 0;
-  font-size: clamp(2.1rem, 5vw, 3.75rem);
+  font-size: clamp(1.7rem, 5vw, 3.5rem);
   line-height: 1.05;
-  letter-spacing: -0.04em;
-  font-weight: 800;
   text-wrap: balance;
 }
 .lede { max-width: 34rem; margin: var(--s3) 0 var(--s4); color: var(--muted); font-size: 1.125rem; }
@@ -94,9 +102,9 @@ h1 {
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem;
   width: calc(100% - 6px); /* leave room for the offset shadow */
-  min-height: 3.5rem; padding: 1rem 1.25rem;
+  min-height: 3.5rem; padding: 1rem;
   background: var(--accent); color: var(--on-accent);
-  font-weight: 700; font-size: 1rem; line-height: 1.2; letter-spacing: -0.01em; text-decoration: none;
+  font-size: 0.9375rem; line-height: 1.2; text-decoration: none;
   border-radius: 2px;
   box-shadow: 6px 6px 0 var(--text);
   transition: transform 100ms var(--ease-out), box-shadow 100ms var(--ease-out), background-color 100ms;
@@ -120,11 +128,11 @@ h1 {
 .step { font-size: 0.875rem; color: var(--muted); }
 .from {
   font-size: clamp(1.125rem, 2.4vw, 1.75rem); color: var(--muted);
-  overflow-wrap: anywhere; letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 .to {
   justify-self: start;
-  font-size: clamp(3rem, 7vw, 5.5rem); font-weight: 800; line-height: 1; letter-spacing: -0.05em;
+  font-size: clamp(2.75rem, 6.5vw, 5rem); line-height: 1;
 }
 .to.pop { animation: pop 200ms var(--ease-out); }
 @keyframes pop { from { opacity: 0.2; transform: translateY(4px); } }
@@ -138,7 +146,7 @@ h1 {
   border: 1px solid var(--muted); color: var(--muted); font-size: 0.9375rem;
   transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
-.picks input:checked + span { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.picks input:checked + span { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .picks input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
 .picks input:active + span { transform: translateY(1px); transition-duration: 0ms; }
 
@@ -151,7 +159,7 @@ h1 {
 }
 
 /* sections */
-h2 { margin: 0 0 var(--s3); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+h2 { margin: 0 0 var(--s3); font-size: 1.25rem; }
 section + section { border-top: 1px solid var(--line); padding-block: var(--s5); }
 
 /* The two reasons people come, large; the rest, a short list. */
@@ -159,7 +167,7 @@ section + section { border-top: 1px solid var(--line); padding-block: var(--s5);
 .lead p { margin: 0; max-width: 30rem; color: var(--muted); font-size: 1.0625rem; }
 .lead strong {
   display: block; margin-bottom: 0.35rem; color: var(--text);
-  font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.05; letter-spacing: -0.045em; font-weight: 800;
+  font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.05;
 }
 .more {
   list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2) var(--s5);

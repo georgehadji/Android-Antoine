@@ -1,0 +1,6 @@
+Better:
+- Saving only part of a video: the keyboard has numbers and a colon, and a wrong time is marked in its field.
+- Icons grow with large text.
+- Paste and Go fit on the screen when the phone is on its side.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

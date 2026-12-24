@@ -1,0 +1,8 @@
+Better:
+- Start another download while one runs.
+- Cancelled by mistake? Tap Undo.
+- Playlists show the quality first, then the videos.
+- Antoine asks about notifications once, at your first download.
+- Screens slide in, and back the same way.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

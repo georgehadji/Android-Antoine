@@ -1,0 +1,7 @@
+New in Settings:
+- Theme: same as the phone, light or dark.
+- Quality: what Antoine picks first for each video.
+- Check for updates.
+- Clear recent links.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

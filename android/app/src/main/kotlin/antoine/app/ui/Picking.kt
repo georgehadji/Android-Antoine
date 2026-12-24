@@ -1,6 +1,8 @@
 package antoine.app.ui
 
 import android.content.res.Resources
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +17,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,15 +32,21 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import antoine.app.Quality
 import antoine.app.R
@@ -49,6 +59,7 @@ import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
 import antoine.core.ytdlp.PlaylistEntry
 import antoine.core.ytdlp.VideoInfo
+import kotlinx.coroutines.launch
 
 /** What the picking screen holds while the user decides; saved with the screen, per link. */
 class PickForm(
@@ -58,6 +69,8 @@ class PickForm(
     val from: MutableState<String>,
     val to: MutableState<String>,
     val problem: MutableState<String?>,
+    /** The clip's [problem] is in its end, not its start. */
+    val endWrong: MutableState<Boolean>,
 )
 
 @Composable
@@ -70,6 +83,7 @@ fun rememberPickForm(state: FlowState, quality: Quality): PickForm {
         rememberSaveable(state.url) { mutableStateOf("") },
         rememberSaveable(state.url) { mutableStateOf("") },
         rememberSaveable(state.url) { mutableStateOf<String?>(null) },
+        rememberSaveable(state.url) { mutableStateOf(false) },
     )
 }
 
@@ -88,7 +102,8 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
         }
         return Event.Pick(index, items = if (ticked.size == entries.size) null else ticked.sorted())
     }
-    val problem = when (val result = parseClip(form.from.value, form.to.value, state.info?.duration)) {
+    val result = parseClip(form.from.value, form.to.value, state.info?.duration)
+    val problem = when (result) {
         ClipResult.All -> return Event.Pick(index)
         is ClipResult.Cut -> return Event.Pick(index, clip = result.clip)
         is ClipResult.StartNotATime -> res.getString(R.string.clip_start_not_time, result.text)
@@ -97,6 +112,7 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
         is ClipResult.StartPastEnd -> res.getString(R.string.clip_past_end, formatDuration(result.duration))
     }
     form.problem.value = problem
+    form.endWrong.value = result is ClipResult.EndNotATime || result == ClipResult.EndBeforeStart
     return null
 }
 
@@ -104,6 +120,14 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
 @Composable
 fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack: () -> Unit) {
     val info = state.info ?: return
+    val entries = info.entries?.takeIf { info.type == "playlist" }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val download = {
+        onDownload()
+        // what is wrong with a clip shows at its fields, the last item, which can be off the screen
+        if (entries == null && form.problem.value != null) scope.launch { list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1) }
+    }
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -111,9 +135,9 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
         BackBar(stringResource(R.string.back), onBack)
         LazyColumn(
             Modifier.weight(1f).widthIn(max = COLUMN).fillMaxWidth(),
+            state = list,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
-            val entries = info.entries?.takeIf { info.type == "playlist" }
             item { Heading(info, entries?.size) }
             if (entries != null) videos(entries, form)
             item { Choices(state.choices, form.selected) }
@@ -124,8 +148,8 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
             Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            form.problem.value?.let { Problem(it) }
-            Pill(stringResource(R.string.download), onDownload, Modifier.fillMaxWidth(), Kind.Accent, Icons.Download)
+            if (entries != null) form.problem.value?.let { Problem(it) }
+            Pill(stringResource(R.string.download), { download() }, Modifier.fillMaxWidth(), Kind.Accent, Icons.Download)
         }
     }
 }
@@ -222,8 +246,20 @@ private fun Choices(choices: List<Choice>, selected: MutableIntState) {
     }
 }
 
+/** Android's own keyboard for a time. Compose offers a number keyboard at most, and many of those have no colon. */
+@OptIn(ExperimentalComposeUiApi::class)
+private val timeKeyboard = PlatformTextInputInterceptor { request, next ->
+    next.startInputMethod(object : PlatformTextInputMethodRequest {
+        override fun createInputConnection(outAttributes: EditorInfo) = request.createInputConnection(outAttributes).also {
+            outAttributes.inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
+        }
+    })
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun ClipFields(form: PickForm, duration: Double?) {
+private fun ClipFields(form: PickForm, duration: Double?) = InterceptPlatformTextInput(timeKeyboard) {
+    val problem = form.problem.value
     Column {
         GroupLabel(stringResource(R.string.only_part))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -232,6 +268,8 @@ private fun ClipFields(form: PickForm, duration: Double?) {
                 onValue = { form.from.value = it; form.problem.value = null },
                 label = stringResource(R.string.clip_start),
                 hint = "0:00",
+                wrong = problem != null && !form.endWrong.value,
+                keyboard = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
             )
             Field(
@@ -239,9 +277,12 @@ private fun ClipFields(form: PickForm, duration: Double?) {
                 onValue = { form.to.value = it; form.problem.value = null },
                 label = stringResource(R.string.clip_end),
                 hint = duration?.let(::formatDuration) ?: stringResource(R.string.clip_end_hint),
+                wrong = problem != null && form.endWrong.value,
+                keyboard = KeyboardOptions(imeAction = ImeAction.Done),
                 modifier = Modifier.weight(1f),
             )
         }
+        if (problem != null) Box(Modifier.padding(top = 8.dp)) { Problem(problem) }
         GroupNote(stringResource(R.string.clip_note))
     }
 }

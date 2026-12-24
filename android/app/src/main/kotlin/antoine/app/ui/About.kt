@@ -57,7 +57,7 @@ fun AboutScreen(onClose: () -> Unit) {
                         Text("$name · $licence", style = MaterialTheme.typography.bodyMedium)
                         Text(shortLink(url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                    Chevron()
                 }
             }
         }

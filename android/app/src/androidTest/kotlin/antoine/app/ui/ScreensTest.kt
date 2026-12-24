@@ -3,10 +3,16 @@ package antoine.app.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -15,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import antoine.app.Job
@@ -207,13 +214,29 @@ class ScreensTest {
         rule.onNodeWithText("Start").performScrollTo().performTextInput("1:20")
         rule.onNodeWithText("End").performTextInput("0:30")
         rule.onNodeWithText("Download").performClick()
-        rule.onNodeWithText("The end must come after the start.").assertExists()
+        rule.onNodeWithText("The end must come after the start.").assertIsDisplayed()
+        rule.onNodeWithText("End").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        rule.onNodeWithText("Start").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
         assertEquals(emptyList<Event>(), events)
 
         rule.onNodeWithText("End").performTextClearance()
         rule.onNodeWithText("End").performTextInput("2:05")
         rule.onNodeWithText("Download").performClick()
         assertEquals(listOf(Event.Pick(0, clip = Clip(80.0, 125.0))), events)
+    }
+
+    @Test
+    fun aWrongTimeOffTheScreenScrollsIntoView() {
+        val many = (1..30).map { video.copy(height = 2000 - it) }
+        show(FlowState(phase = Phase.Picking, url = "https://a", info = VideoInfo(title = "A video", duration = 300.0), choices = many))
+        val list = rule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("Start"))
+        rule.onNodeWithText("Start").performTextInput("soon")
+        list.performScrollToNode(hasText("A video"))
+        rule.onNodeWithText("Start").assertIsNotDisplayed()
+        rule.onNodeWithText("Download").performClick()
+        rule.onNodeWithText("“soon” isn’t a time. Use minutes:seconds, like 1:20.").assertIsDisplayed()
+        rule.onNodeWithText("Start").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
     }
 
     @Test

@@ -82,7 +82,7 @@
     <string name="clip_start">Start</string>
     <string name="clip_end">End</string>
     <string name="clip_end_hint">end</string>
-    <string name="clip_note">Cuts land on the nearest keyframe, so a clip can start a few seconds early.</string>
+    <string name="clip_note">Write times as minutes:seconds, like 1:20. A clip may start a few seconds early.</string>
     <string name="clip_start_not_time">“%1$s” isn’t a time. Use minutes:seconds, like 1:20.</string>
     <string name="clip_end_not_time">“%1$s” isn’t a time. Use minutes:seconds, like 2:05.</string>
     <string name="clip_end_before_start">The end must come after the start.</string>

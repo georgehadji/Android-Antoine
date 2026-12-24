@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -52,11 +53,16 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** The pieces every screen is built from: Apple's grouped lists, pill buttons and quiet fields. */
 
 private val CARD = 20.dp
 internal val CardShape = RoundedCornerShape(CARD)
+
+/** The size of an icon beside text: [size] dp, and larger when the user has larger text. */
+@Composable
+fun Modifier.iconSize(size: Int): Modifier = size(with(LocalDensity.current) { size.sp.toDp() })
 
 enum class Kind { Accent, Quiet, Plain }
 
@@ -89,7 +95,7 @@ fun Pill(
         contentPadding = PaddingValues(horizontal = if (kind == Kind.Plain) 12.dp else 22.dp, vertical = 8.dp),
         interactionSource = press,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).iconSize(20))
         Text(text, textAlign = TextAlign.Center)
     }
 }
@@ -160,15 +166,19 @@ fun Cell(first: Boolean, action: Modifier = Modifier, content: @Composable RowSc
 fun LinkCell(text: String, first: Boolean, onClick: () -> Unit) {
     Cell(first, Modifier.clickable(role = Role.Button, onClick = onClick)) {
         Text(text, Modifier.weight(1f))
-        Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+        Chevron()
     }
 }
+
+/** At the end of a row that opens something. */
+@Composable
+fun Chevron() = Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.iconSize(18))
 
 /** The mark of the picked row. The row itself says "selected" to a screen reader. */
 @Composable
 fun Chosen(on: Boolean) {
-    Box(Modifier.size(22.dp)) {
-        if (on) Icon(Icons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    Box(Modifier.iconSize(22)) {
+        if (on) Icon(Icons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.iconSize(22))
     }
 }
 
@@ -177,8 +187,8 @@ fun Chosen(on: Boolean) {
 fun Tick(on: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val look = if (on) Modifier.background(scheme.primaryContainer, CircleShape) else Modifier.border(1.5.dp, scheme.outline, CircleShape)
-    Box(Modifier.size(24.dp).then(look), contentAlignment = Alignment.Center) {
-        if (on) Icon(Icons.Check, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(15.dp))
+    Box(Modifier.iconSize(24).then(look), contentAlignment = Alignment.Center) {
+        if (on) Icon(Icons.Check, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.iconSize(15))
     }
 }
 
@@ -208,7 +218,7 @@ fun Field(
         onValueChange = onValue,
         label = { Text(label) },
         placeholder = { Text(hint) },
-        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(20.dp)) } },
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.iconSize(20)) } },
         singleLine = true,
         isError = wrong,
         keyboardOptions = keyboard,
@@ -264,7 +274,7 @@ fun Problem(text: String) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Alert, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+        Icon(Icons.Alert, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.iconSize(18))
         Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -299,6 +300,8 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val typed = state.urlInput.isNotBlank()
+    // a phone on its side: Paste and Go have to fit without scrolling (480 dp is Material's compact height)
+    val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
     val submit = { if (typed) actions.onEvent(Event.Submit(state.urlInput)) }
     Column(
         Modifier
@@ -310,15 +313,20 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             IconButton(actions.onSettings) {
-                Icon(Icons.Gear, contentDescription = stringResource(R.string.settings), tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.Gear,
+                    contentDescription = stringResource(R.string.settings),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.iconSize(24),
+                )
             }
         }
         Column(
-            Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 24.dp),
+            Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (low) 0.dp else 40.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.padding(bottom = 16.dp))
+            Icon(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.padding(bottom = if (low) 0.dp else 16.dp))
             Title(stringResource(R.string.input_title))
             Quiet(stringResource(R.string.input_subhead))
             Field(
@@ -330,7 +338,7 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
                 wrong = phase.warning != null,
                 keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 onKeyboard = KeyboardActions(onGo = { submit() }),
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = if (low) 0.dp else 20.dp),
             )
             if (phase.warning != null) Problem(stringResource(R.string.not_a_link))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -360,7 +368,7 @@ private fun Recent(links: List<String>, onPick: (String) -> Unit) {
             links.forEachIndexed { index, link ->
                 Cell(first = index == 0, Modifier.clickable(role = Role.Button) { onPick(link) }) {
                     Text(shortLink(link), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                    Chevron()
                 }
             }
         }
@@ -447,7 +455,12 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
         val name by produceState(uri.lastPathSegment.orEmpty(), uri) { withContext(Dispatchers.IO) { displayName(context, uri) }?.let { value = it } }
         Group(Modifier.padding(top = 8.dp)) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (audio) Icons.Music else Icons.Film, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    if (audio) Icons.Music else Icons.Film,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.iconSize(24),
+                )
                 Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             }
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

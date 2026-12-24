@@ -617,7 +617,9 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Settings is a screen state in `MainScreen`, not a Navigation Compose route. Sign-in is its own activity, `SignInActivity`. With one screen and one activity, routes add nothing yet.
 - The picking screen is a `LazyColumn`, so a long playlist builds only the rows on screen. All videos start ticked. All ticked sends no `--playlist-items`; some ticked sends their numbers.
 - A playlist probe returns its entries from `sanitize_info(info)`, as `-J` prints them. The saved info file is cleaned with `sanitize_info(info, True)`, which drops `entries`. So a playlist downloads by its link, not from the info file.
-- Clips cut at keyframes on Android. Our ffmpeg has no video encoder, so `--force-keyframes-at-cuts` cannot run. `DownloadOptions.exactCuts` is false on Android, and the screen says a clip can start a few seconds early.
+- Clips cut at keyframes on Android. Our ffmpeg has no video encoder, so `--force-keyframes-at-cuts` cannot run. `DownloadOptions.exactCuts` is false on Android, and the screen says a clip may start a few seconds early.
+- The clip fields ask for Android's time keyboard, because Compose's number keyboards often have no colon. A wrong time shows at its field, which scrolls into view.
+- Icons beside text take their size in sp (`Modifier.iconSize`), so they grow with it.
 - The bridge sets `FFmpegPostProcessor._ffmpeg_location` as yt-dlp's `main()` does. Without it, `FFmpegFD.available()` ignores `--ffmpeg-location` and a clip fails with "ffmpeg is not installed".
 - yt-dlp waits in silence while ffmpeg fetches a clip: Cancel did nothing, and the watchdog failed any clip that took over 2 minutes. `ClipPopen` in the bridge looks every second: it stops ffmpeg on a cancel, and reports the file's growth as progress.
 - Cookies: `Cookies` writes a Netscape file to `noBackupFilesDir` once YouTube's `SAPISID` is set. Every probe and download reads the file at the time it starts. Sign out deletes the file, the WebView's cookies and its storage.

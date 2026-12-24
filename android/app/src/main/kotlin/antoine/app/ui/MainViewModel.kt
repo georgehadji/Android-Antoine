@@ -182,9 +182,9 @@ class MainViewModel(
         }
     }
 
-    /** The probe's info file, unless a job that may still run (or be retried) reads it. */
+    /** The probe's info file, unless a job that may still run (or be retried, as a cancelled one can) reads it. */
     private fun discard(path: String) {
-        val used = jobs.jobs.value.any { it.request.infoJsonPath == path && it.state !is JobState.Done && it.state !is JobState.Cancelled }
+        val used = jobs.jobs.value.any { it.request.infoJsonPath == path && it.state !is JobState.Done }
         if (used) return
         viewModelScope.launch { withContext(Dispatchers.IO) { File(path).delete() } }
     }

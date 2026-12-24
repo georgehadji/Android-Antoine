@@ -8,8 +8,11 @@ import functools
 import http.server
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -50,6 +53,22 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         COOKIES_SEEN.append(self.headers.get("Cookie"))
         super().do_GET()
 
+    def translate_path(self, path):
+        # /renew/x and /slow/x are x, with a new cookie or at a trickle
+        return super().translate_path(path.replace("/renew/", "/").replace("/slow/", "/"))
+
+    def end_headers(self):
+        if self.path.startswith("/renew/"):
+            self.send_header("Set-Cookie", "sid=renewed; Path=/")
+        super().end_headers()
+
+    def copyfile(self, source, outputfile):
+        if not self.path.startswith("/slow/"):
+            return super().copyfile(source, outputfile)
+        while chunk := source.read(32 * 1024):
+            outputfile.write(chunk)
+            time.sleep(0.1)
+
     def log_message(self, *args):
         pass
 
@@ -58,6 +77,9 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def server(tmp_path_factory):
     root = tmp_path_factory.mktemp("site")
     (root / "clip.mp4").write_bytes(os.urandom(SIZE))
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-t", "20", "-c:v", "mpeg4",
+                        "-b:v", "600k", "-movflags", "+faststart", str(root / "video.mp4")], check=True)
     # yt-dlp's generic extractor reads an RSS feed as a playlist
     (root / "feed.rss").write_text(
         '<?xml version="1.0"?><rss version="2.0"><channel><title>feed</title>'
@@ -190,3 +212,60 @@ def test_the_cookies_file_is_sent(server, tmp_path):
     COOKIES_SEEN.clear()
     assert json.loads(bridge.download(out(tmp_path) + ["--", f"{server}/clip.mp4"], str(cookies), Listener(), Cancel())) == {}
     assert any(c and "sid=secret" in c for c in COOKIES_SEEN)
+
+
+COOKIE_LINE = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tsid\t{}\n"
+
+
+def test_cookies_a_sign_out_deleted_mid_download_stay_deleted(server, tmp_path):
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text(COOKIE_LINE.format("secret"))
+
+    class SignOut(Listener):
+        def event(self, text):
+            super().event(text)
+            if self.of("progress"):
+                cookies.unlink(missing_ok=True)
+
+    listener = SignOut()
+    assert json.loads(bridge.download(out(tmp_path) + ["--", f"{server}/clip.mp4"], str(cookies), listener, Cancel())) == {}
+    assert listener.of("progress"), "the sign-out came mid-download"
+    assert not cookies.exists()
+
+
+def test_a_new_sign_in_mid_download_is_not_overwritten(server, tmp_path):
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text(COOKIE_LINE.format("old"))
+
+    class SignIn(Listener):
+        def event(self, text):
+            super().event(text)
+            if self.of("progress"):
+                cookies.write_text(COOKIE_LINE.format("new"))
+
+    bridge.download(out(tmp_path) + ["--", f"{server}/clip.mp4"], str(cookies), SignIn(), Cancel())
+    assert "new" in cookies.read_text() and "old" not in cookies.read_text()
+
+
+def test_cookies_the_site_changes_are_kept(server, tmp_path):
+    # YouTube renews its cookies as they are used
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text(COOKIE_LINE.format("secret"))
+    bridge.download(out(tmp_path) + ["--", f"{server}/renew/clip.mp4"], str(cookies), Listener(), Cancel())
+    assert "renewed" in cookies.read_text()
+    assert [p.name for p in tmp_path.glob("cookies.txt*")] == ["cookies.txt"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="a clip is cut by ffmpeg")
+def test_a_clip_reports_progress_and_can_be_cancelled(server, tmp_path):
+    clip = ["--ffmpeg-location", shutil.which("ffmpeg"), "--download-sections", "*0-20"]
+    argv = clip + out(tmp_path) + ["--", f"{server}/slow/video.mp4"]
+    listener = Listener()
+    assert json.loads(bridge.download(argv, "", listener, Cancel())) == {}
+    assert len(listener.of("progress")) > 1 and listener.of("progress")[-1]["downloaded"] > 0
+
+    listener = Listener()
+    cancel = Cancel()
+    cancel.get = lambda: bool(listener.of("progress"))
+    assert json.loads(bridge.download(["--force-overwrites"] + argv, "", listener, cancel)) == {"cancelled": True}
+    assert listener.of("file") == []

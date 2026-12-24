@@ -40,7 +40,8 @@ class YtDlpUpdater(
      */
     fun updateIfDue(current: File): File? {
         val stamp = File(dir, "checked")
-        if (stamp.exists() && now() - stamp.lastModified() < DAY) return null
+        // a stamp in the future means the clock was set back since: check now
+        if (stamp.exists() && now() - stamp.lastModified() in 0 until DAY) return null
         dir.mkdirs()
         // before the fetch: offline or refused, the next try is tomorrow, not every start
         stamp.writeText("")

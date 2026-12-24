@@ -169,7 +169,7 @@ private fun pick(state: FlowState, event: Event.Pick): Transition {
     // a playlist has no single video to cut, so its clip is dropped; video numbers mean nothing outside a playlist
     val request = DownloadRequest(
         url = state.url,
-        choice = choice,
+        choice = if (playlist || event.clip == null) choice else cut(choice, event.clip, state.info?.duration),
         infoJsonPath = state.infoJsonPath,
         playlist = playlist,
         items = if (playlist) event.items else null,
@@ -179,6 +179,13 @@ private fun pick(state: FlowState, event: Event.Pick): Transition {
         state.copy(phase = Phase.Downloading(choice, playlist), run = run),
         listOf(Effect.StartDownload(run, request)),
     )
+}
+
+/** The choice at the clip's size: the space check and the mobile-data question go by it. Unchanged when the video's length is unknown. */
+private fun cut(choice: Choice, clip: Clip, duration: Double?): Choice {
+    if (duration == null || duration <= 0) return choice
+    val share = ((clip.end ?: duration) - clip.start) / duration
+    return choice.copy(approxBytes = choice.approxBytes?.times(share.coerceIn(0.0, 1.0)))
 }
 
 private fun finished(state: FlowState, event: Event.Finished): Transition {

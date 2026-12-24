@@ -94,6 +94,17 @@ class YtDlpUpdaterTest {
     }
 
     @Test
+    fun `a clock set back does not stop the checks`() {
+        publish(release("2026.12.20"))
+        val bundled = current("2026.12.20")
+        updater().updateIfDue(bundled)
+        val asked = requests.size
+        clock -= 365.days.inWholeMilliseconds
+        updater().updateIfDue(bundled)
+        assertTrue(requests.size > asked)
+    }
+
+    @Test
     fun `the copy in use costs only the sums and the signature`() {
         val same = release("2026.12.06")
         publish(same)

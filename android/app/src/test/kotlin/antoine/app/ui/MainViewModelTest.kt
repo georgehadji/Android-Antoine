@@ -134,6 +134,7 @@ class MainViewModelTest {
         val id = picked(model)
         jobs.cancel(id)
         assertTrue(model.flow.value.phase is Phase.Input)
+        assertTrue(File(tmp, "info.json").exists(), "the job list offers Try again, which reads it")
     }
 
     @Test

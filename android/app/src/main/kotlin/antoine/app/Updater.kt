@@ -67,7 +67,8 @@ class Updater(
 
     /** Blocking: call it off the main thread. Offline or refused, the next try is the first start an hour or more later. */
     fun checkIfDue() {
-        if (now() - prefs.getLong(CHECKED, 0) < DAY) return
+        // a check in the future means the clock was set back since: check now
+        if (now() - prefs.getLong(CHECKED, 0) in 0 until DAY) return
         prefs.edit().putLong(CHECKED, now()).apply()
         val found = try {
             pick(String(fetch(api, SMALL)), installed.versionName.orEmpty(), betas(), Build.SUPPORTED_ABIS.first())

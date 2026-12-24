@@ -134,7 +134,9 @@ class JobRunner(
         dir.mkdirs()
         // a merge briefly holds both parts and the result
         val need = job.request.choice.approxBytes
-        if (need != null && freeBytes(dir) < 2 * need) throw FailureException(Failure.NoSpace)
+        // a resumed download already has part of that
+        val have = dir.walk().filter { it.isFile }.sumOf { it.length() }
+        if (need != null && freeBytes(dir) + have < 2 * need) throw FailureException(Failure.NoSpace)
 
         val files = mutableListOf<String>()
         // System.nanoTime() of the last event; 0 while a postprocessor runs
@@ -195,12 +197,13 @@ class JobRunner(
     }
 
     /**
-     * Deletes what no job owns and nothing touched for a day: work folders of jobs no longer listed, and probe
+     * Deletes what no job owns and nothing touched for a day: work folders of cancelled or unlisted jobs, and probe
      * info files no job names. The day keeps it clear of a job submitted while it runs. Call it off the main thread.
      */
     fun sweep(infoDir: File) {
         val listed = jobs.jobs.value
-        val ids = listed.map { it.id }.toSet()
+        // a job cancelled while it waited for its second run never reached the runner, which deletes the folder
+        val ids = listed.filter { it.state !is JobState.Cancelled }.map { it.id }.toSet()
         val dayAgo = System.currentTimeMillis() - 24.hours.inWholeMilliseconds
         workRoot.listFiles()?.filter { it.name !in ids && it.lastModified() < dayAgo }?.forEach { it.deleteRecursively() }
         val named = listed.mapNotNull { it.request.infoJsonPath }.toSet()

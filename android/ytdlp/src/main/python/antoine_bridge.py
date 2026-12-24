@@ -8,13 +8,17 @@ events. Only strings cross into Kotlin:
 `cancel` is anything with a `get()` that turns true (an AtomicBoolean on Android); yt-dlp stops at its next hook or
 log line. Only a bug in this file raises.
 """
+import contextvars
 import gc
+import io
 import json
 import os
+import subprocess
 
 import yt_dlp
+from yt_dlp.downloader import external
 from yt_dlp.postprocessor import FFmpegPostProcessor, PostProcessor
-from yt_dlp.utils import DownloadCancelled, DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError, Popen
 
 # never read a config file or load plugin code from a folder, whatever the argv says
 SAFE = ["--ignore-config", "--no-plugin-dirs"]
@@ -66,7 +70,19 @@ def download(argv, cookies, listener, cancel):
         if d.get("status") == "started" and d.get("postprocessor") != FilePP.NAME:
             emit(type="processing", step=d.get("postprocessor"))
 
+    size = 0
+
+    def clipping(path):
+        nonlocal size
+        stop()
+        now = os.path.getsize(path) if os.path.exists(path) else 0
+        # only growth counts: an ffmpeg that hangs must still look stalled
+        if now > size:
+            emit(type="progress", downloaded=now)
+        size = now
+
     def run(ydl, parsed, log):
+        _clipping.set(clipping)
         ydl.add_progress_hook(progress)
         ydl.add_postprocessor_hook(processing)
         ydl.add_post_processor(FilePP(emit), when="after_move")
@@ -89,6 +105,27 @@ def trim(info):
     if info.get("entries") is not None:
         out["entries"] = [{k: e[k] for k in ENTRY_KEYS if e.get(k) is not None} for e in info["entries"] if e]
     return out
+
+
+# what to call each second while ffmpeg fetches a clip, with the file it writes
+_clipping = contextvars.ContextVar("clipping", default=None)
+
+
+class ClipPopen(Popen):
+    """yt-dlp waits in silence while ffmpeg fetches a clip: no hook runs, so a cancel is not seen and the runner's
+    watchdog takes a long clip for a stall. An exception from the call makes yt-dlp end ffmpeg."""
+
+    def wait(self, timeout=None):
+        call = _clipping.get()
+        while call and timeout is None:
+            try:
+                return super().wait(1)
+            except subprocess.TimeoutExpired:
+                call(self.args[-1].removeprefix("file:"))
+        return super().wait(timeout)
+
+
+external.Popen = ClipPopen
 
 
 class FilePP(PostProcessor):
@@ -136,8 +173,10 @@ class Log:
 def _run(argv, cookies, listener, cancel, body):
     parsed = yt_dlp.parse_options(SAFE + list(argv))
     opts = parsed.ydl_opts
-    if cookies:
-        opts["cookiefile"] = cookies
+    # yt-dlp writes the cookies back when it closes, so it gets a copy: _keep decides what reaches the file
+    signed_in = _read(cookies)
+    if signed_in:
+        opts["cookiefile"] = jar = io.StringIO(signed_in)
     if opts.get("socket_timeout") is None:
         # a stalled connection must end, or no hook runs and a cancel is never seen
         opts["socket_timeout"] = 30
@@ -153,8 +192,29 @@ def _run(argv, cookies, listener, cancel, body):
         result = {"error": str(e)}
     finally:
         FFmpegPostProcessor._ffmpeg_location.reset(location)
+        if signed_in:
+            # yt-dlp empties the stream but stays at its old end, so the text starts with NULs
+            _keep(cookies, signed_in, jar.getvalue().lstrip("\0"))
         gc.collect()
     return json.dumps(result)
+
+
+def _read(cookies):
+    try:
+        with open(cookies, encoding="utf8") as f:
+            return f.read()
+    except FileNotFoundError:
+        # signed out (an empty path), or just now
+        return ""
+
+
+def _keep(cookies, before, after):
+    """Saves the cookies the site renewed, unless the user signed out or in again meanwhile."""
+    if after and _read(cookies) == before:
+        temp = f"{cookies}.{os.getpid()}-{id(after)}.tmp"
+        with open(temp, "w", encoding="utf8") as f:
+            f.write(after)
+        os.replace(temp, cookies)
 
 
 def _error(log):

@@ -235,6 +235,43 @@ class JobsTest {
     }
 
     @Test
+    fun `what a resumed job already downloaded counts as space it has`() = runBlocking {
+        val jobs = repository()
+        val job = jobs.submit(request.copy(choice = BEST_CHOICE.copy(approxBytes = 100.0)), "a big video")
+        File(work, job.id).mkdirs()
+        File(work, "${job.id}/a.mp4.part").writeText("x".repeat(80))
+        val source = FakeSource { dir -> flow { emit(DownloadEvent.File(File(dir, "a.mp4").apply { writeText("v") }.path)) } }
+        // 200 were free when it started, and 80 of them are its own .part file now
+        JobRunner(jobs, source, FakeStore(), work, freeBytes = { 120 }).run(job)
+        assertTrue(jobs.get(job.id)?.state is JobState.Done)
+
+        val short = jobs.submit(request.copy(choice = BEST_CHOICE.copy(approxBytes = 100.0)), "still too big")
+        File(work, short.id).mkdirs()
+        File(work, "${short.id}/a.mp4.part").writeText("x".repeat(80))
+        JobRunner(jobs, source, FakeStore(), work, freeBytes = { 119 }).run(short)
+        assertEquals(JobState.Failed(Failure.NoSpace), jobs.get(short.id)?.state)
+    }
+
+    @Test
+    fun `the sweep takes a cancelled job's old work folder, and leaves a failed one's`() {
+        val jobs = repository()
+        fun failed(): File {
+            val job = jobs.submit(request, "a video")
+            jobs.start(job.id)
+            jobs.finish(job.id, JobState.Failed(Failure.Network("reset")))
+            return File(work, job.id).apply { mkdirs(); setLastModified(System.currentTimeMillis() - 2.days.inWholeMilliseconds) }
+        }
+        val failed = failed()
+        val cancelled = failed()
+        // cancelled while it waited for its second run, so the runner never saw the cancel
+        jobs.retry(cancelled.name)
+        jobs.cancel(cancelled.name)
+        JobRunner(jobs, FakeSource { flow { } }, FakeStore(), work).sweep(File(tmp, "info"))
+        assertFalse(cancelled.exists())
+        assertTrue(failed.exists())
+    }
+
+    @Test
     fun `with no network the job waits, then downloads`() = runBlocking {
         val jobs = repository()
         val net = MutableStateFlow(Connection.None)

@@ -62,4 +62,11 @@ class UpdaterCheckTest {
         clock += 1
         assertTrue(asks())
     }
+
+    @Test
+    fun aClockSetBackDoesNotStopTheChecks() {
+        assertTrue(asks())
+        clock -= 50 * 24 * HOUR
+        assertTrue(asks())
+    }
 }

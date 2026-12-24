@@ -8,6 +8,7 @@ import antoine.core.num
 import antoine.core.obj
 import antoine.core.str
 import antoine.core.strOrNull
+import antoine.core.ytdlp.RawFormat
 import antoine.core.ytdlp.VideoInfo
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -179,6 +180,23 @@ class FlowTest {
         assertEquals("downloading", nameOf(log.state.phase))
         send(log, Event.Failed(log.state.run, Failure.NoSpace))
         assertEquals(Phase.Error(Failure.NoSpace), log.state.phase)
+    }
+
+    @Test
+    fun `a clip's size is its share of the video's`() {
+        fun size(duration: Double?, clip: Clip?): Double? {
+            val format = RawFormat(height = 720.0, vcodec = "avc1", acodec = "mp4a", filesize = 1000.0)
+            val video = video.copy(duration = duration, formats = listOf(format))
+            val log = Log()
+            send(log, Event.Submit(link))
+            send(log, Event.Probed(log.state.run, video))
+            send(log, Event.Pick(0, clip))
+            return log.download!!.request.choice.approxBytes
+        }
+        assertEquals(1000.0, size(100.0, null))
+        assertEquals(100.0, size(100.0, Clip(10.0, 20.0)))
+        assertEquals(250.0, size(100.0, Clip(75.0)), "no end means to the end")
+        assertEquals(1000.0, size(null, Clip(10.0, 20.0)), "no length, so no share to work out")
     }
 
     @Test

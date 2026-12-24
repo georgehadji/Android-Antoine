@@ -1,0 +1,9 @@
+Fixed:
+- Antoine no longer closes when you open a deleted video. It tells you.
+- A shared link now shows its download, even from Settings.
+
+Better:
+- The link box is easier to see.
+- Screen readers say which video each Open button opens.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

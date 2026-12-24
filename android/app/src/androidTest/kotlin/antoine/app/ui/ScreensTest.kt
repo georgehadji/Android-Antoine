@@ -161,6 +161,14 @@ class ScreensTest {
     }
 
     @Test
+    fun aPlaylistSavedInPartSaysSo() {
+        show(FlowState(phase = Phase.Done(listOf(SavedFile("content://a/1")), Failure.Tool("Second: HTTP Error 404"))))
+        rule.onNodeWithText("Saved, but some videos couldn’t be downloaded.").assertExists()
+        rule.onNodeWithText("Details").performScrollTo().performClick()
+        rule.onNodeWithText("Second: HTTP Error 404").assertExists()
+    }
+
+    @Test
     fun signingOutAsksFirst() {
         var signOuts = 0
         rule.setContent {

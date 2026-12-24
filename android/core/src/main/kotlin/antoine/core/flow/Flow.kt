@@ -33,8 +33,8 @@ sealed interface Phase {
     /** Progress lives in the job list, not here. */
     data class Downloading(val choice: Choice, val playlist: Boolean) : Phase
 
-    /** `warning`: yt-dlp's own text, when some videos of a playlist failed and the others landed. */
-    data class Done(val files: List<SavedFile>, val warning: String? = null) : Phase
+    /** `warning`: why some videos of a playlist failed, when the others landed. */
+    data class Done(val files: List<SavedFile>, val warning: Failure? = null) : Phase
 
     data class Error(val failure: Failure) : Phase
 }
@@ -65,7 +65,7 @@ sealed interface Event {
     /** `items`: of a playlist, only these videos (numbered from 1). `clip`: only that part of one video. */
     data class Pick(val index: Int, val clip: Clip? = null, val items: List<Int>? = null) : Event
 
-    data class Finished(val run: Int, val files: List<SavedFile>, val warning: String? = null) : Event
+    data class Finished(val run: Int, val files: List<SavedFile>, val warning: Failure? = null) : Event
 
     data class Failed(val run: Int, val failure: Failure) : Event
 

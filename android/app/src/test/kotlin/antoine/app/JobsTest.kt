@@ -214,6 +214,49 @@ class JobsTest {
     }
 
     @Test
+    fun `a playlist with a failed video saves the others and says why`() = runBlocking {
+        val gone = Failure.Tool("Second: HTTP Error 404")
+        val source = FakeSource { dir ->
+            flow {
+                for (name in listOf("1.mp4", "3.mp4")) emit(DownloadEvent.File(File(dir, name).apply { writeText(name) }.path))
+                throw FailureException(gone)
+            }
+        }
+        val jobs = repository()
+        val job = jobs.submit(request.copy(playlist = true), "a playlist")
+        JobRunner(jobs, source, FakeStore(), work).run(job)
+        val done = JobState.Done(listOf(SavedFile("saved:1.mp4"), SavedFile("saved:3.mp4")), gone)
+        assertEquals(done, jobs.get(job.id)?.state)
+        assertEquals(done, repository().get(job.id)?.state, "the reason is saved too")
+        assertFalse(File(work, job.id).exists())
+    }
+
+    @Test
+    fun `a playlist that loses the network waits for it instead of ending with what it has`() = runBlocking {
+        val jobs = repository()
+        val net = MutableStateFlow(Connection.Unmetered)
+        val job = jobs.submit(request.copy(playlist = true), "a playlist")
+        val source = FakeSource { dir ->
+            flow {
+                emit(DownloadEvent.File(File(dir, "1.mp4").apply { writeText("1") }.path))
+                if (File(dir, "2.mp4.part").exists()) {
+                    emit(DownloadEvent.File(File(dir, "2.mp4").apply { writeText("2") }.path))
+                } else {
+                    File(dir, "2.mp4.part").writeText("half")
+                    net.value = Connection.None
+                    delay(50)
+                    throw FailureException(Failure.Network("no address"))
+                }
+            }
+        }
+        val running = launch { JobRunner(jobs, source, FakeStore(), work, connection = net).run(job) }
+        jobs.jobs.first { (it.single().state as? JobState.Running)?.waiting == Waiting.Network }
+        net.value = Connection.Unmetered
+        running.join()
+        assertEquals(JobState.Done(listOf(SavedFile("saved:1.mp4"), SavedFile("saved:2.mp4"))), jobs.get(job.id)?.state)
+    }
+
+    @Test
     fun `a cancel while the files are saved does not hide them`() = runBlocking {
         val jobs = repository()
         val job = jobs.submit(request, "a video")

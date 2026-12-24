@@ -13,6 +13,7 @@
     <string name="cancel">Cancel</string>
     <string name="saved">Saved</string>
     <string name="failed">Download failed</string>
+    <string name="some_failed">Saved, but some videos couldn’t be downloaded.</string>
     <string name="open">Open</string>
     <string name="file_gone">Antoine can’t open this file. It may have been deleted or moved.</string>
     <string name="no_app">No app on this phone can open this.</string>

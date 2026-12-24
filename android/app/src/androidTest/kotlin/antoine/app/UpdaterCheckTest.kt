@@ -2,6 +2,9 @@ package antoine.app
 
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -71,6 +75,33 @@ class UpdaterCheckTest {
         assertEquals(false, updater.check())
         Thread.sleep(200)
         assertTrue(asked.get() > before)
+    }
+
+    @Test
+    fun aSecondUpdateDoesNotStartWhileOneRuns() {
+        // takes the connection and says nothing, so the first update hangs until the socket closes
+        val connected = AtomicInteger()
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { silent ->
+            val held = mutableListOf<Socket>()
+            thread(isDaemon = true) {
+                try {
+                    while (true) {
+                        held += silent.accept()
+                        connected.incrementAndGet()
+                    }
+                } catch (ignored: SocketException) {
+                    // the test is over
+                }
+            }
+            val link = "https://127.0.0.1:${silent.localPort}/a.apk"
+            val updater = Updater(context, betas = { true })
+            repeat(2) { updater.start(Update("9.9.9", link, link)) }
+            Thread.sleep(500)
+            assertEquals(1, connected.get())
+            assertTrue(updater.updating.value)
+            held.forEach(Socket::close)
+            runBlocking { withTimeout(5_000) { updater.updating.first { !it } } }
+        }
     }
 
     @Test

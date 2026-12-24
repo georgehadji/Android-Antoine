@@ -68,9 +68,10 @@ sealed interface JobState {
         val waiting: Waiting? = null,
     ) : JobState
 
+    /** [warning]: why some videos of a playlist failed; [files] are the others. */
     @Serializable
     @SerialName("done")
-    data class Done(val files: List<SavedFile>) : JobState
+    data class Done(val files: List<SavedFile>, val warning: Failure? = null) : JobState
 
     @Serializable
     @SerialName("failed")

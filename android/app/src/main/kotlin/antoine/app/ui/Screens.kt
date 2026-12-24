@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import antoine.app.AntoineApp
 import antoine.app.AppGraph
 import antoine.app.Job
+import antoine.app.JobRunner
 import antoine.app.JobState
 import antoine.app.Quality
 import antoine.app.R
@@ -103,7 +104,6 @@ import antoine.core.format.formatBytes
 import antoine.core.url.firstUrl
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
-import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -150,7 +150,7 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     // once a day at most (Updater); "Later" holds until the next start
     val update by graph.updater.available.collectAsStateWithLifecycle()
     var later by rememberSaveable { mutableStateOf(false) }
-    var updating by remember { mutableStateOf(false) }
+    val updating by graph.updater.updating.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { graph.updater.checkIfDue() } }
     if (note) {
         AlertDialog(
@@ -168,28 +168,13 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
             confirmButton = { TextButton(onClick = { report(); close() }) { Text(stringResource(R.string.share_report)) } },
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.close)) } },
         )
-    } else if (update != null && !later) {
+    } else if (update != null && (updating || !later)) {
         // the daily check can clear the offer while the dialog is up
         val offer = update!!
         UpdateDialog(offer, updating, onLater = { later = true }) {
-            updating = true
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) { graph.updater.install(graph.updater.download(offer)) }
-                } catch (e: IOException) {
-                    Log.w(AntoineApp.TAG, "the update download failed", e)
-                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
-                } catch (e: IllegalStateException) {
-                    Log.w(AntoineApp.TAG, "the update failed a check", e)
-                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
-                } catch (e: SecurityException) {
-                    Log.w(AntoineApp.TAG, "Android refused the update", e)
-                    Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show()
-                } finally {
-                    updating = false
-                    later = true
-                }
-            }
+            graph.updater.start(offer)
+            // the dialog stays while the update runs, and goes when it ends
+            later = true
         }
     }
     val back = if (page == Page.About) Page.Settings else Page.Main
@@ -215,28 +200,28 @@ private fun MainPage(model: MainViewModel, graph: AppGraph, onSignIn: () -> Unit
     // second even with nothing running (§6 CPU). A StateFlow drops the values that come in during the pause.
     val sampled = remember(graph) { graph.jobs.jobs.transform { emit(it); delay(250.milliseconds) } }
     val list by sampled.collectAsStateWithLifecycle(remember(graph) { graph.jobs.jobs.value })
-    val scope = rememberCoroutineScope()
+    val undoable by model.undo.collectAsStateWithLifecycle()
     val notices = remember { SnackbarHostState() }
     val cancelled = stringResource(R.string.cancelled_notice)
     val undo = stringResource(R.string.undo)
-    val cancel: (String) -> Unit = { job ->
-        if (graph.jobs.cancel(job)) {
-            scope.launch {
-                // the newest cancel is the one to take back
-                notices.currentSnackbarData?.dismiss()
-                if (notices.showSnackbar(cancelled, undo, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) model.undoCancel(job)
-            }
-        }
+    // a newer cancel takes the place of the one on show
+    LaunchedEffect(undoable) {
+        val job = undoable ?: return@LaunchedEffect
+        // back from Settings much later, its files are gone
+        val age = System.currentTimeMillis() - (graph.jobs.get(job)?.since ?: 0)
+        val takeBack = age < JobRunner.UNDO_TIME.inWholeMilliseconds &&
+            notices.showSnackbar(cancelled, undo, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
+        model.endUndo(job, takeBack)
     }
     AskForNotifications(state.phase is Phase.Downloading, graph.settings)
     val jobActions = JobActions(
-        onCancel = cancel,
+        onCancel = model::cancel,
         onRetry = { graph.jobs.retry(it); graph.startWork(context) },
         onAllowMobileData = graph.jobs::allowMobileData,
     )
     val actions = Actions(
         model::onEvent, model::onInput, model::retry, model::allowMobileData, onSignIn, onSettings, jobActions,
-        onCancel = { id?.let(cancel) },
+        onCancel = { id?.let(model::cancel) },
         onLeave = model::leave,
     )
     BoxWithConstraints {
@@ -491,7 +476,10 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
             }
         }
     }
-    phase.warning?.let { Quiet(it, MaterialTheme.typography.bodySmall) }
+    phase.warning?.let {
+        Problem(stringResource(R.string.some_failed))
+        Details(toolWords(it) ?: failureText(it))
+    }
     Pill(stringResource(R.string.another), { actions.onEvent(Event.Back) }, kind = Kind.Plain)
 }
 

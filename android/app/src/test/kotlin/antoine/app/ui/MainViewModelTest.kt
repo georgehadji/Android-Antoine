@@ -172,6 +172,48 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `after a process death, a typed link is still in the box`() {
+        model().onInput("https://exa")
+        val restored = model(afterDeath())
+        assertEquals(Phase.Input(), restored.flow.value.phase)
+        assertEquals("https://exa", restored.flow.value.urlInput)
+    }
+
+    @Test
+    fun `after a process death, a failed link is back in the box`() {
+        model().onEvent(Event.Submit(link))
+        source.answer.completeExceptionally(FailureException(Failure.BotCheck))
+        val restored = model(afterDeath())
+        assertEquals(Phase.Input(), restored.flow.value.phase)
+        assertEquals(link, restored.flow.value.urlInput)
+        assertEquals(1, source.probes)
+    }
+
+    @Test
+    fun `a playlist's failed videos are said on the Done screen`() {
+        val model = model()
+        val id = picked(model)
+        jobs.start(id)
+        jobs.finish(id, JobState.Done(listOf(SavedFile("content://a")), Failure.Tool("gone")))
+        assertEquals(Phase.Done(listOf(SavedFile("content://a")), Failure.Tool("gone")), model.flow.value.phase)
+    }
+
+    @Test
+    fun `a cancel offers Undo until it is over or used`() {
+        val model = model()
+        val id = picked(model)
+        model.cancel(id)
+        assertEquals(JobState.Cancelled, jobs.get(id)?.state)
+        assertEquals(id, model.undo.value)
+        model.endUndo("another", takeBack = false)
+        assertEquals(id, model.undo.value)
+        model.endUndo(id, takeBack = false)
+        assertNull(model.undo.value)
+        model.cancel(id)
+        assertNull(model.undo.value, "nothing was left to cancel")
+    }
+
+    @Test
     fun `the input screen leaves nothing to restore`() {
         val model = model()
         picked(model)
@@ -212,7 +254,7 @@ class MainViewModelTest {
         val id = picked(model)
         jobs.cancel(id)
         assertEquals(link, model.flow.value.urlInput)
-        model.undoCancel(id)
+        model.endUndo(id, takeBack = true)
         assertEquals(JobState.Queued, jobs.get(id)?.state)
         assertEquals("", model.flow.value.urlInput)
         assertEquals(2, starts)

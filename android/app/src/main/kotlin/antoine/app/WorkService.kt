@@ -130,7 +130,7 @@ class WorkService : Service() {
             .setContentIntent(openApp())
         when (val state = job.state) {
             is JobState.Done -> {
-                builder.setContentText(getString(R.string.saved))
+                builder.setContentText(getString(if (state.warning == null) R.string.saved else R.string.some_failed))
                 state.files.firstOrNull()?.let { saved ->
                     val uri = Uri.parse(saved.location)
                     val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri))

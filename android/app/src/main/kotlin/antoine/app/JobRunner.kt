@@ -53,7 +53,7 @@ class JobRunner(
     /** The signed-in cookies file's path, read at each attempt; null when signed out. */
     private val cookies: () -> String? = { null },
     /** Longer than the screen offers Undo (10 s). */
-    private val undoTime: Duration = 15.seconds,
+    private val undoTime: Duration = UNDO_TIME,
 ) {
     /** Outlives the service, which stops when nothing is left to run. */
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,14 +68,14 @@ class JobRunner(
         if (!jobs.start(job.id)) return
         val dir = File(workRoot, job.id)
         val end = try {
-            val files = untilDone(job, dir)
+            val (files, warning) = untilDone(job, dir)
             // yt-dlp can succeed with nothing to download, such as playlist items past the end
             if (files.isEmpty()) throw FailureException(Failure.Tool(""))
             // a cancel from here on would leave saved files under a job that says otherwise
             withContext(NonCancellable) {
                 val saved = files.map { save(job, it) }
                 dir.deleteRecursively()
-                jobs.finish(job.id, JobState.Done(saved))
+                jobs.finish(job.id, JobState.Done(saved, warning))
             }
             return
         } catch (e: FailureException) {
@@ -99,8 +99,11 @@ class JobRunner(
         jobs.finish(job.id, end)
     }
 
-    /** The finished files, still in [dir]. Stops when the job leaves Running. */
-    private suspend fun untilDone(job: Job, dir: File): List<String> = coroutineScope {
+    /** The finished files, still in the work folder, and why a playlist's other videos failed. */
+    private data class Downloaded(val files: List<String>, val warning: Failure?)
+
+    /** Stops when the job leaves Running. */
+    private suspend fun untilDone(job: Job, dir: File): Downloaded = coroutineScope {
         val work = async { attempts(job, dir) }
         val watch = launch {
             jobs.jobs.first { list -> list.find { it.id == job.id }?.state !is JobState.Running }
@@ -117,7 +120,7 @@ class JobRunner(
      * Downloads once the network allows it, and again from the `.part` file after a network loss: yt-dlp's own
      * retries give up within seconds when there is no network at all.
      */
-    private suspend fun attempts(job: Job, dir: File): List<String> {
+    private suspend fun attempts(job: Job, dir: File): Downloaded {
         while (true) {
             // the job shows why it waits; null once it can go
             waiting(job.id).first { why -> jobs.progress(job.id) { it.copy(waiting = why) }; why == null }
@@ -127,10 +130,14 @@ class JobRunner(
             } catch (ignored: OnlyMobileData) {
                 // wait for Wi-Fi, a change of setting, or the user's OK
             } catch (e: FailureException) {
-                if (e.failure !is Failure.Network || (!lost.get() && connection.value != Connection.None)) throw e
+                if (!offline(e.failure, lost)) throw e
             }
         }
     }
+
+    /** Whether a download failed for want of a network, and not at the site. */
+    private fun offline(failure: Failure, lost: AtomicBoolean) =
+        failure is Failure.Network && (lost.get() || connection.value == Connection.None)
 
     /** Why the job can't download now, or null. */
     private fun waiting(id: String): Flow<Waiting?> = combine(connection, mobileData, jobs.jobs) { net, mode, list ->
@@ -142,8 +149,8 @@ class JobRunner(
         }
     }.distinctUntilChanged()
 
-    /** The finished files, still in [dir]. [lost] is set if the network went away meanwhile. */
-    private suspend fun download(job: Job, dir: File, lost: AtomicBoolean): List<String> = coroutineScope {
+    /** [lost] is set if the network went away meanwhile. */
+    private suspend fun download(job: Job, dir: File, lost: AtomicBoolean): Downloaded = coroutineScope {
         dir.mkdirs()
         // a merge briefly holds both parts and the result
         val need = job.request.choice.approxBytes
@@ -152,6 +159,7 @@ class JobRunner(
         if (need != null && freeBytes(dir) + have < 2 * need) throw FailureException(Failure.NoSpace)
 
         val files = mutableListOf<String>()
+        var warning: Failure? = null
         // System.nanoTime() of the last event; 0 while a postprocessor runs
         val last = AtomicLong(System.nanoTime())
         val watchdog = launch {
@@ -193,14 +201,24 @@ class JobRunner(
                     is DownloadEvent.Warning -> Unit
                 }
             }
+        } catch (e: FailureException) {
+            // yt-dlp goes on past a playlist's failed videos and fails at the end: the finished ones still count.
+            // With no network the job waits and goes on instead; with no space there is no room to save them.
+            val some = job.request.playlist && files.isNotEmpty()
+            if (!some || e.failure == Failure.NoSpace || offline(e.failure, lost)) throw e
+            warning = e.failure
         } finally {
             watchdog.cancel()
             network.cancel()
         }
-        files
+        Downloaded(files, warning)
     }
 
     private class OnlyMobileData : Exception()
+
+    companion object {
+        val UNDO_TIME = 15.seconds
+    }
 
     /** A file a retried playlist reports again is not saved twice. */
     private suspend fun save(job: Job, path: String): SavedFile {

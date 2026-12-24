@@ -16,9 +16,13 @@ import android.widget.Toast
 import antoine.core.readAtMost
 import antoine.core.sha256
 import antoine.core.verify.checksumFor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -53,6 +57,11 @@ class Updater(
         get() = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     private val offer = MutableStateFlow(saved())
     val available: StateFlow<Update?> = offer.asStateFlow()
+
+    /** Outlives the screen: a rotation must not end an update, or let a second one start into the same file. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val busy = MutableStateFlow(false)
+    val updating: StateFlow<Boolean> = busy.asStateFlow()
 
     init {
         // the last update's APK: installed by now, or given up on
@@ -90,6 +99,29 @@ class Updater(
         prefs.edit().putString(OFFER, update?.let { Json.encodeToString(it) }).apply()
         offer.value = update
         return true
+    }
+
+    /** Downloads and installs [update], unless one is on its way already. Says so when it fails. */
+    fun start(update: Update) {
+        if (!busy.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                install(download(update))
+            } catch (e: IOException) {
+                failed("the update download failed", e)
+            } catch (e: IllegalStateException) {
+                failed("the update failed a check", e)
+            } catch (e: SecurityException) {
+                failed("Android refused the update", e)
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    private fun failed(what: String, e: Exception) {
+        Log.w(AntoineApp.TAG, what, e)
+        context.mainExecutor.execute { Toast.makeText(context, R.string.update_failed, Toast.LENGTH_LONG).show() }
     }
 
     /**

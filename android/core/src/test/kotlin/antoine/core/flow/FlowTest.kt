@@ -83,7 +83,7 @@ class FlowTest {
                     step["items"]?.let(::ints),
                 ),
             )
-            "Finished" -> send(log, Event.Finished(run, files(step["files"]), step.strOrNull("warning")))
+            "Finished" -> send(log, Event.Finished(run, files(step["files"]), step.strOrNull("warning")?.let(Failure::Tool)))
             "Failed" -> send(log, Event.Failed(run, Failure.Tool(step.str("message"))))
             "Back" -> send(log, Event.Back)
             else -> error("unknown event: $name")
@@ -115,7 +115,7 @@ class FlowTest {
             is Phase.Done -> {
                 assertEquals(want.str("filepath"), phase.files.last().location)
                 want["files"]?.let { assertEquals(files(it), phase.files) }
-                assertEquals(want.strOrNull("warning"), phase.warning)
+                assertEquals(want.strOrNull("warning")?.let(Failure::Tool), phase.warning)
             }
             is Phase.Error -> assertEquals(Failure.Tool(want.str("message")), phase.failure)
             else -> Unit

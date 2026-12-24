@@ -107,7 +107,10 @@ private fun JobStatus(state: JobState, quiet: Color) {
     when (state) {
         JobState.Queued -> Text(stringResource(R.string.queued_state), style = small, color = quiet)
         JobState.Cancelled -> Text(stringResource(R.string.cancelled), style = small, color = quiet)
-        is JobState.Done -> Text(pluralStringResource(R.plurals.saved_files, state.files.size, state.files.size), style = small, color = quiet)
+        is JobState.Done -> {
+            Text(pluralStringResource(R.plurals.saved_files, state.files.size, state.files.size), style = small, color = quiet)
+            if (state.warning != null) Text(stringResource(R.string.some_failed), style = small, color = MaterialTheme.colorScheme.error)
+        }
         // an error has words, not only a colour (§7.3)
         is JobState.Failed -> Text(failureText(state.failure), style = small, color = MaterialTheme.colorScheme.error)
         is JobState.Running -> {

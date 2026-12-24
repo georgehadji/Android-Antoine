@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
  *
  * A download is a job in [jobs]: the screen follows it and does not own it, so it goes on when the screen goes.
  * [saved] keeps the link, the phase and the job's id, so the screen comes back after Android kills the process: a
- * Probing or Picking phase probes again, a Downloading one follows its job.
+ * Probing or Picking phase probes again, a Downloading one follows its job, and after an error the link is in the box.
  */
 class MainViewModel(
     private val saved: SavedStateHandle,
@@ -66,11 +66,17 @@ class MainViewModel(
     /** Android did not let the service start: the job waits until the app is opened again. */
     val startRefused: StateFlow<Boolean> = refused.asStateFlow()
 
+    private val undoable = MutableStateFlow<String?>(null)
+
+    /** The cancelled download the screen offers to take back. Kept here, so a rotation doesn't lose the offer. */
+    val undo: StateFlow<String?> = undoable.asStateFlow()
+
     private var probe: Job? = null
     private var follow: Job? = null
 
     init {
         val url = saved.get<String>(URL)
+        state.value = state.value.copy(urlInput = saved.get<String>(INPUT).orEmpty())
         // a fresh start (Back closed the screen, the job went on) shows the job still running
         val restored = saved.get<String>(JOB)?.let(jobs::get)
             ?: if (url == null) jobs.jobs.value.lastOrNull { !it.state.finished } else null
@@ -136,9 +142,15 @@ class MainViewModel(
         saved.remove<String>(JOB)
     }
 
-    /** Takes back a cancel, and the link it put in the box. */
-    fun undoCancel(id: String) {
-        if (!jobs.retry(id)) return
+    /** Cancels a download, and offers to take that back. */
+    fun cancel(id: String) {
+        if (jobs.cancel(id)) undoable.value = id
+    }
+
+    /** The offer to take back a cancel is over. [takeBack]: the user took it, so the link leaves the box too. */
+    fun endUndo(id: String, takeBack: Boolean) {
+        undoable.compareAndSet(id, null)
+        if (!takeBack || !jobs.retry(id)) return
         refused.value = !startWork()
         if (state.value.urlInput == jobs.get(id)?.request?.url) onInput("")
     }
@@ -151,6 +163,7 @@ class MainViewModel(
     /** The link box's text, before it is submitted. */
     fun onInput(text: String) {
         state.value = state.value.copy(urlInput = text)
+        saved[INPUT] = text
     }
 
     fun clearHistory() {
@@ -205,7 +218,7 @@ class MainViewModel(
         follow = viewModelScope.launch {
             val end = jobs.jobs.map { list -> list.find { it.id == id }?.state }.first { it == null || it.finished }
             when (end) {
-                is JobState.Done -> onEvent(Event.Finished(run, end.files))
+                is JobState.Done -> onEvent(Event.Finished(run, end.files, end.warning))
                 is JobState.Failed -> onEvent(Event.Failed(run, end.failure))
                 else -> if (state.value.run == run && state.value.phase is Phase.Downloading) onEvent(Event.Back)
             }
@@ -221,6 +234,8 @@ class MainViewModel(
 
     private fun remember(flow: FlowState) {
         saved[URL] = flow.url
+        // an error screen doesn't come back, but its link does
+        saved[INPUT] = if (flow.phase is Phase.Error) flow.url else flow.urlInput
         saved[PHASE] = when (flow.phase) {
             is Phase.Probing -> PROBING
             Phase.Picking -> PICKING
@@ -235,6 +250,7 @@ class MainViewModel(
 
     private companion object {
         const val URL = "url"
+        const val INPUT = "input"
         const val PHASE = "phase"
         const val JOB = "job"
         const val PROBING = "probing"

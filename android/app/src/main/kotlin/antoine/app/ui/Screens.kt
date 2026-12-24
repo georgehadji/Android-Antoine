@@ -91,6 +91,7 @@ import antoine.app.AntoineApp
 import antoine.app.AppGraph
 import antoine.app.Job
 import antoine.app.JobState
+import antoine.app.Quality
 import antoine.app.R
 import antoine.app.SignInActivity
 import antoine.app.Update
@@ -199,17 +200,10 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
         return
     }
     if (settings) {
-        val mobileData by graph.settings.mobileData.collectAsStateWithLifecycle()
-        val signedIn by graph.cookies.signedIn.collectAsStateWithLifecycle()
-        BackHandler { settings = false }
-        var betas by remember { mutableStateOf(graph.settings.betas) }
-        SettingsScreen(
-            mobileData, signedIn, graph.settings::setMobileData, signIn, graph.cookies::signOut, report, { about = true },
-            betas = betas,
-            onBetas = { graph.settings.betas = it; betas = it; graph.updater.forget() },
-        ) { settings = false }
+        SettingsHost(graph, model, signIn, report, onAbout = { about = true }, onChecked = { later = false }) { settings = false }
         return
     }
+    val quality by graph.settings.quality.collectAsStateWithLifecycle()
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
     BackHandler(enabled = state.phase !is Phase.Input && state.phase !is Phase.Downloading) { model.onEvent(Event.Back) }
     val jobActions = JobActions(
@@ -221,10 +215,10 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     BoxWithConstraints {
         // a medium or wider window (600 dp, Material's breakpoint) has room for the jobs beside the flow
         if (maxWidth < 600.dp) {
-            Screen(state, list.find { it.id == id }, refused, actions, jobs = startScreenJobs(list))
+            Screen(state, list.find { it.id == id }, refused, actions, jobs = startScreenJobs(list), quality = quality)
         } else {
             Row(Modifier.fillMaxSize()) {
-                Screen(state, list.find { it.id == id }, refused, actions, Modifier.weight(1f))
+                Screen(state, list.find { it.id == id }, refused, actions, Modifier.weight(1f), quality = quality)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Surface(Modifier.weight(1f).fillMaxHeight()) {
                     JobsPane(
@@ -247,6 +241,7 @@ fun Screen(
     actions: Actions,
     modifier: Modifier = Modifier,
     jobs: List<Job> = emptyList(),
+    quality: Quality = Quality.Best,
 ) {
     val res = LocalResources.current
     Surface(modifier.fillMaxSize()) {
@@ -263,7 +258,7 @@ fun Screen(
                 is Phase.Input -> InputPane(shown, phase, jobs, actions)
                 is Phase.Probing -> Centred { ProbingPane(shown, actions) }
                 Phase.Picking -> {
-                    val form = rememberPickForm(shown)
+                    val form = rememberPickForm(shown, quality)
                     PickingPane(shown, form, { pickEvent(shown, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
                 }
                 is Phase.Downloading -> Centred { DownloadingPane(shown, job, refused, actions) }

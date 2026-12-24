@@ -85,6 +85,15 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `clearing the recent links empties the screen and the saved list`() {
+        history = listOf(link)
+        val model = model()
+        model.clearHistory()
+        assertEquals(emptyList<String>(), model.flow.value.history)
+        assertEquals(emptyList<String>(), history)
+    }
+
+    @Test
     fun `a finished job shows Done and goes in the history`() {
         val model = model()
         val id = picked(model)

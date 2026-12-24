@@ -69,6 +69,11 @@ class Updater(
     fun checkIfDue() {
         // a check in the future means the clock was set back since: check now
         if (now() - prefs.getLong(CHECKED, 0) in 0 until DAY) return
+        check()
+    }
+
+    /** Blocking. Checks now, however long ago the last check was. False when it failed. */
+    fun check(): Boolean {
         prefs.edit().putLong(CHECKED, now()).apply()
         val found = try {
             pick(String(fetch(api, SMALL)), installed.versionName.orEmpty(), betas(), Build.SUPPORTED_ABIS.first())
@@ -76,14 +81,15 @@ class Updater(
             Log.w(AntoineApp.TAG, "the update check failed", e)
             // GitHub allows 60 requests an hour from one address, and a mobile network shares one between many phones
             prefs.edit().putLong(CHECKED, now() - DAY + HOUR).apply()
-            return
+            return false
         } catch (e: SerializationException) {
             Log.w(AntoineApp.TAG, "the releases list did not parse", e)
-            return
+            return false
         }
         val update = if (found == null || installsItself()) found else found.copy(apk = null, sums = null)
         prefs.edit().putString(OFFER, update?.let { Json.encodeToString(it) }).apply()
         offer.value = update
+        return true
     }
 
     /**

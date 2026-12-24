@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -93,10 +94,10 @@ fun Pill(
     }
 }
 
-/** "‹ Back" at the top of a screen that was opened from another. */
+/** "‹ Back" at the top of a screen that was opened from another. On a wide screen it stays over the column it belongs to. */
 @Composable
 fun BackBar(text: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) { Pill(text, onBack, kind = Kind.Plain, icon = Icons.Back) }
+    Row(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 8.dp)) { Pill(text, onBack, kind = Kind.Plain, icon = Icons.Back) }
 }
 
 /** A small heading over a group. */

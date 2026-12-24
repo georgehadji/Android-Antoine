@@ -597,7 +597,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - A hardware keyboard works throughout: Tab order, Enter to submit, Esc for Back, Ctrl+V to paste. Tablets and Chromebooks need this.
 - Accessibility rules are in §7.3.
 
-**Theme:** the desktop's look on Material 3's parts: its accent, light and dark colours, grouped cards, pill buttons and Lucide icons, in the phone's own font. Light and dark follow the system. No dynamic colour. The tokens are in `ui/Theme.kt`, the shared pieces in `ui/Kit.kt`; screens use those, not colours of their own.
+**Theme:** the desktop's look on Material 3's parts: its accent, light and dark colours, grouped cards, pill buttons and Lucide icons, in the phone's own font. Light and dark follow the system, unless Settings says otherwise. No dynamic colour. The tokens are in `ui/Theme.kt`, the shared pieces in `ui/Kit.kt`; screens use those, not colours of their own.
 
 **Built in step 6** (`app/ui`):
 - `MainViewModel` runs core's effects. A download is a job the screen follows, not one it owns: Back on the download screen leaves the app and the job goes on.
@@ -612,6 +612,8 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - `am kill` does nothing while a download runs: the foreground service keeps the process. The JVM test covers a download screen restored after a real process death.
 
 **Built in step 7** (`app/ui`, `app/SignIn.kt`):
+- Settings has the quality to tick first (`Quality`), mobile data, the theme, the YouTube sign-in, Clear recent links, Check for updates, the betas switch, About and Report a problem. A playlist offers no heights, so there a height setting ticks Best available.
+- The theme is the phone's, light or dark. Android 12+ keeps the choice for the app (`setApplicationNightMode`), so the splash screen follows it. Below that, the activity overrides its own configuration (`ui/Theme.kt`).
 - Settings is a screen state in `MainScreen`, not a Navigation Compose route. Sign-in is its own activity, `SignInActivity`. With one screen and one activity, routes add nothing yet.
 - The picking screen is a `LazyColumn`, so a long playlist builds only the rows on screen. All videos start ticked. All ticked sends no `--playlist-items`; some ticked sends their numbers.
 - A playlist probe returns its entries from `sanitize_info(info)`, as `-J` prints them. The saved info file is cleaned with `sanitize_info(info, True)`, which drops `entries`. So a playlist downloads by its link, not from the info file.

@@ -1,5 +1,7 @@
 package antoine.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,20 +31,87 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import antoine.app.AppGraph
 import antoine.app.MobileData
+import antoine.app.Quality
 import antoine.app.R
+import antoine.app.Theme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Mobile data and the YouTube sign-in: the two things a user may need to change. */
+/** How "Check for updates" went. An update it finds shows as a dialog, not here. */
+enum class UpdateCheck(val text: Int?) {
+    Idle(null),
+    Running(R.string.updates_checking),
+    UpToDate(R.string.updates_none),
+    Failed(R.string.updates_check_failed),
+}
+
+/** [SettingsScreen] over the app's own settings. [onChecked]: a check worked, so an update may be on offer. */
+@Composable
+internal fun SettingsHost(
+    graph: AppGraph,
+    model: MainViewModel,
+    onSignIn: () -> Unit,
+    onReport: () -> Unit,
+    onAbout: () -> Unit,
+    onChecked: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val quality by graph.settings.quality.collectAsStateWithLifecycle()
+    val mobileData by graph.settings.mobileData.collectAsStateWithLifecycle()
+    val signedIn by graph.cookies.signedIn.collectAsStateWithLifecycle()
+    val flow by model.flow.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    var theme by remember { mutableStateOf(graph.settings.theme) }
+    var betas by remember { mutableStateOf(graph.settings.betas) }
+    var check by remember { mutableStateOf(UpdateCheck.Idle) }
+    val scope = rememberCoroutineScope()
+    BackHandler(onBack = onClose)
+    SettingsScreen(
+        mobileData, signedIn, graph.settings::setMobileData, onSignIn, graph.cookies::signOut, onReport, onAbout,
+        betas = betas,
+        onBetas = { graph.settings.betas = it; betas = it; check = UpdateCheck.Idle; graph.updater.forget() },
+        check = check,
+        onCheck = {
+            check = UpdateCheck.Running
+            scope.launch {
+                val worked = withContext(Dispatchers.IO) { graph.updater.check() }
+                check = when {
+                    !worked -> UpdateCheck.Failed
+                    graph.updater.available.value == null -> UpdateCheck.UpToDate
+                    else -> UpdateCheck.Idle
+                }
+                if (worked) onChecked()
+            }
+        },
+        quality = quality,
+        onQuality = graph.settings::setQuality,
+        theme = theme,
+        onTheme = { theme = it; graph.settings.theme = it; activity?.show(it) },
+        hasRecent = flow.history.isNotEmpty(),
+        onClearRecent = model::clearHistory,
+        onClose = onClose,
+    )
+}
+
+/** Everything a user may want to change. Stateless, for UI tests. */
 @Composable
 fun SettingsScreen(
     mobileData: MobileData,
@@ -54,11 +123,43 @@ fun SettingsScreen(
     onAbout: () -> Unit,
     betas: Boolean = false,
     onBetas: (Boolean) -> Unit = {},
+    check: UpdateCheck = UpdateCheck.Idle,
+    onCheck: () -> Unit = {},
+    quality: Quality = Quality.Best,
+    onQuality: (Quality) -> Unit = {},
+    theme: Theme = Theme.System,
+    onTheme: (Theme) -> Unit = {},
+    hasRecent: Boolean = false,
+    onClearRecent: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var signingOut by rememberSaveable { mutableStateOf(false) }
-    if (signingOut) SignOutDialog(onKeep = { signingOut = false }) { signingOut = false; onSignOut() }
+    var clearing by rememberSaveable { mutableStateOf(false) }
+    // signing in again takes a password and often a code, so one stray tap must not undo it
+    if (signingOut) {
+        ConfirmDialog(R.string.sign_out_title, R.string.sign_out_text, R.string.sign_out, { signingOut = false }, onSignOut)
+    }
+    if (clearing) {
+        ConfirmDialog(R.string.recent_clear_title, R.string.recent_clear_text, R.string.clear, { clearing = false }, onClearRecent)
+    }
     Page(stringResource(R.string.settings), onClose) {
+        GroupLabel(stringResource(R.string.quality_title))
+        Group(Modifier.selectableGroup()) {
+            Quality.entries.forEachIndexed { index, value ->
+                val on = value == quality
+                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onQuality(value) }, role = Role.RadioButton)) {
+                    val label = when {
+                        value == Quality.Audio -> stringResource(R.string.quality_audio)
+                        value.height != null -> stringResource(R.string.quality_up_to, value.height)
+                        else -> stringResource(R.string.best_available)
+                    }
+                    Text(label, Modifier.weight(1f))
+                    Chosen(on)
+                }
+            }
+        }
+        GroupNote(stringResource(R.string.quality_note))
+
         GroupLabel(stringResource(R.string.mobile_data_title))
         Group(Modifier.selectableGroup()) {
             listOf(
@@ -68,6 +169,23 @@ fun SettingsScreen(
             ).forEachIndexed { index, (value, label) ->
                 val on = value == mobileData
                 Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onMobileData(value) }, role = Role.RadioButton)) {
+                    Text(stringResource(label), Modifier.weight(1f))
+                    Chosen(on)
+                }
+            }
+        }
+
+        GroupNote(stringResource(R.string.mobile_data_note))
+
+        GroupLabel(stringResource(R.string.theme_title))
+        Group(Modifier.selectableGroup()) {
+            listOf(
+                Theme.System to R.string.theme_system,
+                Theme.Light to R.string.theme_light,
+                Theme.Dark to R.string.theme_dark,
+            ).forEachIndexed { index, (value, label) ->
+                val on = value == theme
+                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onTheme(value) }, role = Role.RadioButton)) {
                     Text(stringResource(label), Modifier.weight(1f))
                     Chosen(on)
                 }
@@ -85,34 +203,66 @@ fun SettingsScreen(
         }
         GroupNote(stringResource(if (signedIn) R.string.signed_in else R.string.signed_out))
 
+        if (hasRecent) {
+            GroupLabel(stringResource(R.string.recent_title))
+            Group {
+                Cell(first = true, Modifier.clickable(role = Role.Button, onClick = { clearing = true })) {
+                    Text(stringResource(R.string.recent_clear), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+
         GroupLabel(stringResource(R.string.updates_title))
         Group {
-            Cell(first = true, Modifier.toggleable(value = betas, onValueChange = onBetas, role = Role.Switch)) {
+            CheckCell(check, onCheck)
+            Cell(first = false, Modifier.toggleable(value = betas, onValueChange = onBetas, role = Role.Switch)) {
                 Text(stringResource(R.string.updates_betas), Modifier.weight(1f))
                 Toggle(betas)
             }
         }
+        GroupNote(stringResource(R.string.updates_betas_note))
 
+        // the note explains the report, so the report is the row next to it
         GroupLabel(stringResource(R.string.help_title))
         Group {
-            LinkCell(stringResource(R.string.report), first = true, onReport)
-            LinkCell(stringResource(R.string.about), first = false, onAbout)
+            LinkCell(stringResource(R.string.about), first = true, onAbout)
+            LinkCell(stringResource(R.string.report), first = false, onReport)
         }
         GroupNote(stringResource(R.string.report_hint))
     }
 }
 
-/** Signing in again takes a password and often a code, so one stray tap must not undo it. */
+/** "Check for updates", with how the last check went under it. A screen reader says the result when it comes. */
 @Composable
-private fun SignOutDialog(onKeep: () -> Unit, onSignOut: () -> Unit) {
+private fun CheckCell(check: UpdateCheck, onCheck: () -> Unit) {
+    val action = Modifier
+        .clickable(enabled = check != UpdateCheck.Running, role = Role.Button, onClick = onCheck)
+        .semantics { liveRegion = LiveRegionMode.Polite }
+    Cell(first = true, action) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.updates_check), color = MaterialTheme.colorScheme.primary)
+            if (check.text != null) {
+                Text(
+                    stringResource(check.text),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Asks before something that can't be undone. */
+@Composable
+private fun ConfirmDialog(title: Int, text: Int, action: Int, onClose: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text(stringResource(R.string.sign_out_title)) },
-        text = { Text(stringResource(R.string.sign_out_text)) },
+        onDismissRequest = onClose,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(text)) },
         confirmButton = {
-            TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { onClose(); onConfirm() }) { Text(stringResource(action), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

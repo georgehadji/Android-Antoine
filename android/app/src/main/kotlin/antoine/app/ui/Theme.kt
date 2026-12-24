@@ -1,5 +1,9 @@
 package antoine.app.ui
 
+import android.app.Activity
+import android.app.UiModeManager
+import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -11,6 +15,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import antoine.app.Theme
 
 // The desktop's colours (desktop/src/renderer/style.css). In these roles:
 //   surface = the window, surfaceContainer* = cards, secondaryContainer = quiet buttons,
@@ -58,7 +63,28 @@ private val Type = Typography(
     labelMedium = type(13, 18, FontWeight.SemiBold),
 )
 
-/** The desktop's look on a phone, light or dark as the system is. */
+/** The desktop's look on a phone, light or dark as the activity is: the phone's own setting, or the user's [Theme]. */
 @Composable
 fun AntoineTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
+
+/** Draws the app again in [theme]. Android 12+ remembers it, for the splash screen too; below that, see [takeTheme]. */
+fun Activity.show(theme: Theme) {
+    if (Build.VERSION.SDK_INT < 31) return recreate()
+    getSystemService(UiModeManager::class.java).setApplicationNightMode(
+        when (theme) {
+            Theme.System -> UiModeManager.MODE_NIGHT_AUTO
+            Theme.Light -> UiModeManager.MODE_NIGHT_NO
+            Theme.Dark -> UiModeManager.MODE_NIGHT_YES
+        },
+    )
+}
+
+/** At an activity's start, before it loads a resource. Below Android 12 it has to take the user's [theme] itself. */
+fun Activity.takeTheme(theme: Theme) {
+    if (theme == Theme.System) return
+    // a backup brings the setting to a new phone, but not what Android remembers of it
+    if (Build.VERSION.SDK_INT >= 31) return show(theme)
+    val night = if (theme == Theme.Dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    applyOverrideConfiguration(Configuration().apply { uiMode = night })
+}

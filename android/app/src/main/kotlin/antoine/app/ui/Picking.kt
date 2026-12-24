@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import antoine.app.Quality
 import antoine.app.R
 import antoine.core.clip.ClipResult
 import antoine.core.clip.parseClip
@@ -60,10 +61,10 @@ class PickForm(
 )
 
 @Composable
-fun rememberPickForm(state: FlowState): PickForm {
+fun rememberPickForm(state: FlowState, quality: Quality): PickForm {
     val count = state.info?.entries?.size ?: 0
     return PickForm(
-        rememberSaveable(state.url) { mutableIntStateOf(0) },
+        rememberSaveable(state.url) { mutableIntStateOf(quality.pick(state.choices)) },
         // all ticked to start, as on the desktop
         rememberSaveable(state.url) { mutableStateOf((1..count).toList()) },
         rememberSaveable(state.url) { mutableStateOf("") },

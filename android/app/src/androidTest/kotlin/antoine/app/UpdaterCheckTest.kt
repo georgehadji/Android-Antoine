@@ -64,6 +64,16 @@ class UpdaterCheckTest {
     }
 
     @Test
+    fun aCheckTheUserAsksForDoesNotWaitAndSaysItFailed() {
+        assertTrue(asks())
+        val before = asked.get()
+        val updater = Updater(context, betas = { true }, api = "https://127.0.0.1:${server.localPort}/", now = { clock })
+        assertEquals(false, updater.check())
+        Thread.sleep(200)
+        assertTrue(asked.get() > before)
+    }
+
+    @Test
     fun aClockSetBackDoesNotStopTheChecks() {
         assertTrue(asks())
         clock -= 50 * 24 * HOUR

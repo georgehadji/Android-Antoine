@@ -1,5 +1,8 @@
 package antoine.app.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -16,6 +19,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import antoine.app.Job
 import antoine.app.JobState
+import antoine.app.Quality
+import antoine.app.Theme
 import antoine.app.Waiting
 import antoine.core.Failure
 import antoine.core.SavedFile
@@ -122,11 +127,11 @@ class ScreensTest {
         rule.setContent {
             AntoineTheme { SettingsScreen(antoine.app.MobileData.Ask, signedIn = true, {}, {}, { signOuts++ }, {}, {}, onClose = {}) }
         }
-        rule.onNodeWithText("Sign out").performClick()
+        rule.onNodeWithText("Sign out").performScrollTo().performClick()
         rule.onNodeWithText("Sign out of YouTube?").assertExists()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(0, signOuts)
-        rule.onNodeWithText("Sign out").performClick()
+        rule.onNodeWithText("Sign out").performScrollTo().performClick()
         // the dialog's button, over the row of the same name
         rule.onNode(hasText("Sign out") and hasAnyAncestor(isDialog())).performClick()
         rule.onNodeWithText("Sign out of YouTube?").assertDoesNotExist()
@@ -243,6 +248,50 @@ class ScreensTest {
         rule.onNodeWithText("About").performScrollTo().performClick()
         assertEquals(1, reports)
         assertEquals(1, abouts)
+    }
+
+    @Test
+    fun settingsChecksForUpdatesPicksAQualityAndClearsTheLinks() {
+        val sent = mutableListOf<String>()
+        var check by mutableStateOf(UpdateCheck.Idle)
+        rule.setContent {
+            AntoineTheme {
+                SettingsScreen(
+                    antoine.app.MobileData.Ask, signedIn = false, {}, {}, {}, {}, {},
+                    check = check, onCheck = { sent += "check" }, quality = Quality.P720, onQuality = { sent += it.name },
+                    theme = Theme.Dark, onTheme = { sent += it.name },
+                    hasRecent = true, onClearRecent = { sent += "clear" }, onClose = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Up to 720p").performScrollTo().assertIsSelected()
+        rule.onNodeWithText("MP3, sound only").performScrollTo().performClick()
+        rule.onNodeWithText("Dark").performScrollTo().assertIsSelected()
+        rule.onNodeWithText("Light").performScrollTo().performClick()
+
+        rule.onNodeWithText("Clear recent links").performScrollTo().performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf("Audio", "Light"), sent)
+        rule.onNodeWithText("Clear recent links").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.onNodeWithText("Clear recent links?").assertDoesNotExist()
+
+        rule.onNodeWithText("Check for updates").performScrollTo().performClick()
+        check = UpdateCheck.Running
+        rule.onNodeWithText("Checking…").performScrollTo().assertIsNotEnabled()
+        check = UpdateCheck.UpToDate
+        rule.onNodeWithText("Antoine is up to date.").assertIsEnabled()
+        assertEquals(listOf("Audio", "Light", "clear", "check"), sent)
+    }
+
+    @Test
+    fun theQualitySettingTicksItsChoice() {
+        val tall = video.copy(height = 1080)
+        val state = FlowState(phase = Phase.Picking, url = "https://a", info = VideoInfo(title = "A video"), choices = listOf(tall, video, audio))
+        rule.setContent { AntoineTheme { Screen(state, null, false, actions, quality = Quality.P480) } }
+        rule.onNodeWithText("360p", substring = true).assertIsSelected()
+        rule.onNodeWithText("Download").performClick()
+        assertEquals(listOf(Event.Pick(1)), events)
     }
 
     @Test

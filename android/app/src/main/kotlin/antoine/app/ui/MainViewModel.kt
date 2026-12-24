@@ -128,6 +128,11 @@ class MainViewModel(
         state.value = state.value.copy(urlInput = text)
     }
 
+    fun clearHistory() {
+        state.value = state.value.copy(history = emptyList())
+        onHistory(emptyList())
+    }
+
     private fun run(effect: Effect) {
         when (effect) {
             is Effect.StartProbe -> probe = viewModelScope.launch { onEvent(probed(effect.run, effect.url)) }

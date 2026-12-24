@@ -1,6 +1,7 @@
 package antoine.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,6 +40,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // the activity has no application yet
+        takeTheme((base.applicationContext as AntoineApp).graph.settings.theme)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

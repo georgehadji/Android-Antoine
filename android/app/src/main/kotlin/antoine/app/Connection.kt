@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import antoine.core.ytdlp.Choice
+import antoine.core.ytdlp.ChoiceKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,28 @@ enum class MobileData {
     }
 }
 
+/** What is ticked first for a new link. [height]: the tallest video to tick; null has no limit. */
+enum class Quality(val height: Int? = null) {
+    Best,
+    P1080(1080),
+    P720(720),
+    P480(480),
+    Audio,
+    ;
+
+    /** The index to tick in [choices], which come tallest first. With no video small enough, the smallest one. */
+    // shortcut: a playlist only offers "Best available", so a height does nothing there; add capped choices in core if asked
+    fun pick(choices: List<Choice>): Int {
+        val index = when {
+            this == Audio -> choices.indexOfFirst { it.kind == ChoiceKind.Audio }
+            height == null -> 0
+            else -> choices.indexOfFirst { it.kind == ChoiceKind.Video && (it.height ?: 0) <= height }
+                .takeIf { it >= 0 } ?: choices.indexOfLast { it.kind == ChoiceKind.Video }
+        }
+        return index.coerceAtLeast(0)
+    }
+}
+
 /** Follows the default network for the life of the process. One callback; Android caps an app at 100. */
 class ConnectionMonitor(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
@@ -60,6 +84,9 @@ class ConnectionMonitor(context: Context) {
     }
 }
 
+/** Light or dark; [System] is as the phone is. */
+enum class Theme { System, Light, Dark }
+
 /** The user's settings, kept in SharedPreferences. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -69,6 +96,14 @@ class Settings(context: Context) {
     fun setMobileData(value: MobileData) {
         prefs.edit().putString(MOBILE_DATA, value.name).apply()
         mobile.value = value
+    }
+
+    private val first = MutableStateFlow(Quality.entries.find { it.name == prefs.getString(QUALITY, null) } ?: Quality.Best)
+    val quality: StateFlow<Quality> = first.asStateFlow()
+
+    fun setQuality(value: Quality) {
+        prefs.edit().putString(QUALITY, value.name).apply()
+        first.value = value
     }
 
     /** Recent links, newest first (core's `remember` keeps at most 10). Unreadable reads as empty. */
@@ -83,6 +118,11 @@ class Settings(context: Context) {
         prefs.edit().putString(HISTORY, Json.encodeToString(links)).apply()
     }
 
+    /** A change recreates the activity (ui/Theme.kt), so the screen needs no flow of it. */
+    var theme: Theme
+        get() = Theme.entries.find { it.name == prefs.getString(THEME, null) } ?: Theme.System
+        set(value) = prefs.edit().putString(THEME, value.name).apply()
+
     /** The updater offers betas only when this is on (docs/ANDROID-PLAN.md §7.5). */
     var betas: Boolean
         get() = prefs.getBoolean(BETAS, false)
@@ -95,8 +135,10 @@ class Settings(context: Context) {
 
     private companion object {
         const val NOTE_SEEN = "note_seen"
+        const val THEME = "theme"
         const val BETAS = "betas"
         const val MOBILE_DATA = "mobile_data"
+        const val QUALITY = "quality"
         const val HISTORY = "history"
     }
 }

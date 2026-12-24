@@ -10,8 +10,13 @@ import antoine.core.SavedFile
 import antoine.core.flow.DownloadRequest
 import antoine.core.ytdlp.BEST_CHOICE
 import antoine.core.ytdlp.ChoiceKind
+import java.io.File
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,14 +24,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.milliseconds
 
 class JobsTest {
     @TempDir
@@ -126,7 +129,7 @@ class JobsTest {
     }
 
     @Test
-    fun `cancelling a running job stops the download and leaves no files`() = runBlocking {
+    fun `cancelling a running job stops the download, and its files go once Undo is over`() = runBlocking {
         val jobs = repository()
         val job = jobs.submit(request, "a video")
         val source = FakeSource { dir ->
@@ -136,12 +139,25 @@ class JobsTest {
                 awaitCancellation()
             }
         }
-        val running = launch { JobRunner(jobs, source, FakeStore(), work).run(job) }
-        jobs.jobs.first { list -> (list.single().state as? JobState.Running)?.downloaded == 1L }
-        jobs.cancel(job.id)
-        running.join()
+        val runner = JobRunner(jobs, source, FakeStore(), work, undoTime = 300.milliseconds)
+        suspend fun cancelled() = coroutineScope {
+            val running = launch { runner.run(job) }
+            jobs.jobs.first { list -> (list.single().state as? JobState.Running)?.downloaded == 1L }
+            jobs.cancel(job.id)
+            running.join()
+        }
+        cancelled()
         assertEquals(JobState.Cancelled, jobs.get(job.id)?.state)
-        assertFalse(File(work, job.id).exists())
+        val part = File(work, "${job.id}/a.mp4.part")
+        assertTrue(part.exists())
+
+        // taken back in time, the job keeps them
+        jobs.retry(job.id)
+        delay(600.milliseconds)
+        assertTrue(part.exists())
+
+        cancelled()
+        withTimeout(5.seconds) { while (File(work, job.id).exists()) delay(20.milliseconds) }
     }
 
     @Test

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -139,8 +140,9 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
             item { Heading(info, entries?.size) }
-            if (entries != null) videos(entries, form)
             item { Choices(state.choices, form.selected) }
+            // after the choices: a long list would hide them
+            if (entries != null) videos(entries, form)
             if (entries == null) item { ClipFields(form, info.duration) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -149,7 +151,9 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (entries != null) form.problem.value?.let { Problem(it) }
-            Pill(stringResource(R.string.download), { download() }, Modifier.fillMaxWidth(), Kind.Accent, Icons.Download)
+            val count = if (entries == null) 0 else form.ticked.value.size
+            val label = if (count == 0) stringResource(R.string.download) else pluralStringResource(R.plurals.download_videos, count, count)
+            Pill(label, { download() }, Modifier.fillMaxWidth(), Kind.Accent, Icons.Download)
         }
     }
 }
@@ -180,7 +184,7 @@ private fun LazyListScope.videos(entries: List<PlaylistEntry>, form: PickForm) {
     item {
         val ticked = form.ticked.value
         val all = ticked.size == entries.size
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.videos_ticked, ticked.size, entries.size),
                 style = MaterialTheme.typography.titleSmall,

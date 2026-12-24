@@ -110,12 +110,28 @@ class MainViewModel(
      * cancelling it, as Submit would.
      */
     fun share(url: String) {
-        if (state.value.phase is Phase.Downloading) {
-            follow?.cancel()
-            job.value = null
-            saved.remove<String>(JOB)
-        }
+        if (state.value.phase is Phase.Downloading) letGo()
         onEvent(Event.Submit(url))
+    }
+
+    /** Back to an empty link box from a download, which goes on as a job. */
+    fun leave() {
+        letGo()
+        onEvent(Event.Back)
+        onInput("")
+    }
+
+    private fun letGo() {
+        follow?.cancel()
+        job.value = null
+        saved.remove<String>(JOB)
+    }
+
+    /** Takes back a cancel, and the link it put in the box. */
+    fun undoCancel(id: String) {
+        if (!jobs.retry(id)) return
+        refused.value = !startWork()
+        if (state.value.urlInput == jobs.get(id)?.request?.url) onInput("")
     }
 
     /** "Use mobile data" for the job on screen. */

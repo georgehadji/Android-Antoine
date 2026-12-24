@@ -1,16 +1,12 @@
 package antoine.app.ui
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
@@ -39,8 +35,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         // the activity has no application yet
@@ -52,13 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { AntoineTheme { MainScreen(model, graph) } }
         // a recreated activity already handled its intent; the saved state has what came of it
-        if (savedInstanceState == null) {
-            shared(intent)?.let(model::share)
-            // progress and "saved" live in notifications; Android shows this prompt at most twice
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
+        if (savedInstanceState == null) shared(intent)?.let(model::share)
     }
 
     override fun onNewIntent(intent: Intent) {

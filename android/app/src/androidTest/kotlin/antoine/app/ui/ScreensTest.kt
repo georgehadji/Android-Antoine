@@ -1,5 +1,10 @@
 package antoine.app.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -173,6 +178,57 @@ class ScreensTest {
     }
 
     @Test
+    fun aDownloadCanBeLeftOrCancelled() {
+        val asked = mutableListOf<String>()
+        val both = Actions({ events += it }, {}, {}, {}, onCancel = { asked += "cancel" }, onLeave = { asked += "leave" })
+        lateinit var backs: OnBackPressedDispatcher
+        rule.setContent {
+            backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            AntoineTheme { Screen(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), null, false, both) }
+        }
+        rule.onNodeWithText("Download another").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(listOf("leave", "cancel", "leave"), asked)
+        assertEquals(emptyList<Event>(), events)
+    }
+
+    @Test
+    fun aLongPlaylistShowsItsQualityFirst() {
+        val list = VideoInfo(type = "playlist", title = "A list", entries = (1..200).map { PlaylistEntry("Video no. $it") })
+        show(FlowState(phase = Phase.Picking, url = "https://a", info = list, choices = listOf(video, audio)))
+        rule.onNodeWithText("MP3").assertIsDisplayed()
+        rule.onNodeWithText("Download 200 videos").assertIsDisplayed()
+    }
+
+    @Test
+    fun backSlidesToWhereItLeads() {
+        var at by mutableStateOf(1)
+        lateinit var backs: OnBackPressedDispatcher
+        rule.setContent {
+            backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            AntoineTheme { Slides(at, { it }, back = (at - 1).takeIf { it > 0 }, onBack = { at-- }) { Surface { Text("Page $it") } } }
+        }
+        at = 3
+        rule.onNodeWithText("Page 3").assertIsDisplayed()
+        rule.onNodeWithText("Page 1").assertDoesNotExist()
+
+        // a back gesture uncovers the page under this one; let go early, it comes back
+        fun pull(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+        rule.runOnUiThread { backs.dispatchOnBackStarted(pull(0f)); backs.dispatchOnBackProgressed(pull(0.4f)) }
+        rule.onNodeWithText("Page 2").assertIsDisplayed()
+        rule.onNodeWithText("Page 3").assertIsDisplayed()
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+        rule.onNodeWithText("Page 3").assertIsDisplayed()
+        rule.onNodeWithText("Page 2").assertDoesNotExist()
+
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.onNodeWithText("Page 2").assertIsDisplayed()
+        rule.onNodeWithText("Page 3").assertDoesNotExist()
+    }
+
+    @Test
     fun aDownloadWithoutItsFirstByteSaysItIsStarting() {
         val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
         show(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), Job("1", request, "A video", JobState.Running(), since = 0))
@@ -198,7 +254,7 @@ class ScreensTest {
         show(FlowState(phase = Phase.Picking, url = "https://a", info = list, choices = listOf(video, audio)))
         rule.onNodeWithText("Videos · 3 of 3").assertExists()
         rule.onNodeWithText("Two").performClick()
-        rule.onNodeWithText("Download").performClick()
+        rule.onNodeWithText("Download 2 videos").performClick()
         assertEquals(listOf(Event.Pick(0, items = listOf(1, 3))), events)
 
         rule.onNodeWithText("Select all").performScrollTo().performClick()

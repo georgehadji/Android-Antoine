@@ -180,6 +180,33 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `leaving a download lets it go on and empties the link box`() {
+        val model = model()
+        val id = picked(model)
+        jobs.start(id)
+        model.leave()
+        assertEquals(Phase.Input(), model.flow.value.phase)
+        assertEquals("", model.flow.value.urlInput)
+        assertTrue(jobs.get(id)?.state is JobState.Running)
+        assertTrue(File(tmp, "info.json").exists())
+        // its end is no longer this screen's
+        jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
+        assertEquals(Phase.Input(), model.flow.value.phase)
+    }
+
+    @Test
+    fun `Undo queues a cancelled download again and takes its link out of the box`() {
+        val model = model()
+        val id = picked(model)
+        jobs.cancel(id)
+        assertEquals(link, model.flow.value.urlInput)
+        model.undoCancel(id)
+        assertEquals(JobState.Queued, jobs.get(id)?.state)
+        assertEquals("", model.flow.value.urlInput)
+        assertEquals(2, starts)
+    }
+
+    @Test
     fun `a probe reads the cookies file at the time it starts`() {
         val model = model()
         model.onEvent(Event.Submit(link))

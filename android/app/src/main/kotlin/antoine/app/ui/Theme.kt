@@ -30,6 +30,7 @@ private val Light = lightColorScheme(
     outline = Color(0xFF7C7D85), outlineVariant = Color(0x1A000000),
     error = Color(0xFFC42B45), errorContainer = Color(0xFFFBE4E8),
     tertiary = Color(0xFF1E8A3A), tertiaryContainer = Color(0xFFDDF3E2),
+    inverseSurface = Color(0xFF2C2C2E), inverseOnSurface = Color(0xFFF5F5F7), inversePrimary = Color(0xFF86B2F5),
 )
 
 // black, not the desktop's grey: on a phone's screen the cards then float on nothing
@@ -43,6 +44,7 @@ private val Dark = darkColorScheme(
     outline = Color(0xFF85868E), outlineVariant = Color(0x24FFFFFF),
     error = Color(0xFFFF7085), errorContainer = Color(0xFF3D171E),
     tertiary = Color(0xFF3FB950), tertiaryContainer = Color(0xFF14331B),
+    inverseSurface = Color(0xFF3A3A3C), inverseOnSurface = Color(0xFFF5F5F7), inversePrimary = Color(0xFF86B2F5),
 )
 
 private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, tracking: Double = 0.0) =

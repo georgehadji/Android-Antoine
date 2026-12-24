@@ -1,6 +1,5 @@
 package antoine.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -83,7 +82,6 @@ internal fun SettingsHost(
     var betas by remember { mutableStateOf(graph.settings.betas) }
     var check by remember { mutableStateOf(UpdateCheck.Idle) }
     val scope = rememberCoroutineScope()
-    BackHandler(onBack = onClose)
     SettingsScreen(
         mobileData, signedIn, graph.settings::setMobileData, onSignIn, graph.cookies::signOut, onReport, onAbout,
         betas = betas,

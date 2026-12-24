@@ -1,26 +1,18 @@
 package antoine.app.ui
 
-import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +45,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +83,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import antoine.app.AntoineApp
 import antoine.app.AppGraph
@@ -102,6 +98,7 @@ import antoine.core.SavedFile
 import antoine.core.flow.Event
 import antoine.core.flow.FlowState
 import antoine.core.flow.Phase
+import antoine.core.flow.reduce
 import antoine.core.format.formatBytes
 import antoine.core.url.firstUrl
 import antoine.core.ytdlp.Choice
@@ -126,21 +123,19 @@ class Actions(
     val onSignIn: () -> Unit = {},
     val onSettings: () -> Unit = {},
     val jobs: JobActions = JobActions(),
+    /** Ends the download on screen. */
+    val onCancel: () -> Unit = {},
+    /** Leaves the download on screen, which goes on. */
+    val onLeave: () -> Unit = {},
 )
+
+private enum class Page { Main, Settings, About }
 
 /** The one screen: the phase decides what shows, as in the desktop's App.tsx (docs/ANDROID-PLAN.md §3.7). */
 @Composable
 fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val context = LocalContext.current
-    val state by model.flow.collectAsStateWithLifecycle()
-    val id by model.jobId.collectAsStateWithLifecycle()
-    val refused by model.startRefused.collectAsStateWithLifecycle()
-    // progress reaches the screen 4 times a second at most. Not sample(): its ticker woke the main thread 4 times a
-    // second even with nothing running (§6 CPU). A StateFlow drops the values that come in during the pause.
-    val sampled = remember(graph) { graph.jobs.jobs.transform { emit(it); delay(250.milliseconds) } }
-    val list by sampled.collectAsStateWithLifecycle(remember(graph) { graph.jobs.jobs.value })
-    var settings by rememberSaveable { mutableStateOf(false) }
-    var about by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.Main) }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
     val scope = rememberCoroutineScope()
     // the report and the check read exit traces and files, so they stay off the main thread
@@ -195,24 +190,53 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
             }
         }
     }
-    if (about) {
-        BackHandler { about = false }
-        AboutScreen { about = false }
-        return
+    val back = if (page == Page.About) Page.Settings else Page.Main
+    Slides(page, { it.ordinal }, back.takeIf { it != page }, onBack = { page = back }) { shown ->
+        when (shown) {
+            Page.Main -> MainPage(model, graph, signIn) { page = Page.Settings }
+            Page.Settings ->
+                SettingsHost(graph, model, signIn, report, onAbout = { page = Page.About }, onChecked = { later = false }) { page = Page.Main }
+            Page.About -> AboutScreen { page = Page.Settings }
+        }
     }
-    if (settings) {
-        SettingsHost(graph, model, signIn, report, onAbout = { about = true }, onChecked = { later = false }) { settings = false }
-        return
-    }
+}
+
+/** The flow, with the jobs under its link box or beside it. */
+@Composable
+private fun MainPage(model: MainViewModel, graph: AppGraph, onSignIn: () -> Unit, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val state by model.flow.collectAsStateWithLifecycle()
+    val id by model.jobId.collectAsStateWithLifecycle()
+    val refused by model.startRefused.collectAsStateWithLifecycle()
     val quality by graph.settings.quality.collectAsStateWithLifecycle()
-    // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
-    BackHandler(enabled = state.phase !is Phase.Input && state.phase !is Phase.Downloading) { model.onEvent(Event.Back) }
+    // progress reaches the screen 4 times a second at most. Not sample(): its ticker woke the main thread 4 times a
+    // second even with nothing running (§6 CPU). A StateFlow drops the values that come in during the pause.
+    val sampled = remember(graph) { graph.jobs.jobs.transform { emit(it); delay(250.milliseconds) } }
+    val list by sampled.collectAsStateWithLifecycle(remember(graph) { graph.jobs.jobs.value })
+    val scope = rememberCoroutineScope()
+    val notices = remember { SnackbarHostState() }
+    val cancelled = stringResource(R.string.cancelled_notice)
+    val undo = stringResource(R.string.undo)
+    val cancel: (String) -> Unit = { job ->
+        if (graph.jobs.cancel(job)) {
+            scope.launch {
+                // the newest cancel is the one to take back
+                notices.currentSnackbarData?.dismiss()
+                if (notices.showSnackbar(cancelled, undo, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) model.undoCancel(job)
+            }
+        }
+    }
+    AskForNotifications(state.phase is Phase.Downloading, graph.settings)
     val jobActions = JobActions(
-        onCancel = graph.jobs::cancel,
+        onCancel = cancel,
         onRetry = { graph.jobs.retry(it); graph.startWork(context) },
         onAllowMobileData = graph.jobs::allowMobileData,
     )
-    val actions = Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData, signIn, { settings = true }, jobActions)
+    val actions = Actions(
+        model::onEvent, model::onInput, model::retry, model::allowMobileData, onSignIn, onSettings, jobActions,
+        onCancel = { id?.let(cancel) },
+        onLeave = model::leave,
+    )
     BoxWithConstraints {
         // a medium or wider window (600 dp, Material's breakpoint) has room for the jobs beside the flow
         if (maxWidth < 600.dp) {
@@ -230,6 +254,10 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
                 }
             }
         }
+        // at the end: on a wide window, over the jobs and not over the Download button
+        SnackbarHost(notices, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = COLUMN)) {
+            Snackbar(it, shape = CardShape)
+        }
     }
 }
 
@@ -244,29 +272,41 @@ fun Screen(
     jobs: List<Job> = emptyList(),
     quality: Quality = Quality.Best,
 ) {
+    val now = Shown(state, job, refused)
+    val leave = { if (state.phase is Phase.Downloading) actions.onLeave() else actions.onEvent(Event.Back) }
+    // every phase came from the link box and goes back to it; between themselves they change in place
+    Slides(
+        state.phase::class,
+        depth = { if (it == Phase.Input::class) 0 else 1 },
+        back = Phase.Input::class.takeIf { state.phase !is Phase.Input },
+        onBack = leave,
+        modifier = modifier.fillMaxSize(),
+    ) { phase ->
+        val current = phase == state.phase::class
+        // the one that leaves keeps what it showed; the one a back gesture uncovers shows what Back leads to
+        val held = remember { mutableStateOf(if (current) now else now.copy(state = reduce(state, Event.Back).state)) }
+        if (current) held.value = now
+        Surface(Modifier.fillMaxSize()) { PhasePane(held.value, jobs, quality, actions) }
+    }
+}
+
+/** What a phase's screen shows of the flow and its job. */
+private data class Shown(val state: FlowState, val job: Job?, val refused: Boolean)
+
+@Composable
+private fun PhasePane(shown: Shown, jobs: List<Job>, quality: Quality, actions: Actions) {
     val res = LocalResources.current
-    Surface(modifier.fillMaxSize()) {
-        // one phase melts into the next; while it leaves, the old one keeps the state it had
-        AnimatedContent(
-            state,
-            contentKey = { it.phase::class },
-            transitionSpec = {
-                (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(120))
-            },
-            label = "phase",
-        ) { shown ->
-            when (val phase = shown.phase) {
-                is Phase.Input -> InputPane(shown, phase, jobs, actions)
-                is Phase.Probing -> Centred { ProbingPane(shown, actions) }
-                Phase.Picking -> {
-                    val form = rememberPickForm(shown, quality)
-                    PickingPane(shown, form, { pickEvent(shown, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
-                }
-                is Phase.Downloading -> Centred { DownloadingPane(shown, job, refused, actions) }
-                is Phase.Done -> Centred { DonePane(phase, actions) }
-                is Phase.Error -> Centred { ErrorPane(phase, actions) }
-            }
+    val state = shown.state
+    when (val phase = state.phase) {
+        is Phase.Input -> InputPane(state, phase, jobs, actions)
+        is Phase.Probing -> Centred { ProbingPane(state, actions) }
+        Phase.Picking -> {
+            val form = rememberPickForm(state, quality)
+            PickingPane(state, form, { pickEvent(state, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
         }
+        is Phase.Downloading -> Centred { DownloadingPane(state, shown.job, shown.refused, actions) }
+        is Phase.Done -> Centred { DonePane(phase, actions) }
+        is Phase.Error -> Centred { ErrorPane(phase, actions) }
     }
 }
 
@@ -287,11 +327,6 @@ private fun Centred(content: @Composable ColumnScope.() -> Unit) {
 private fun Title(text: String, style: TextStyle = MaterialTheme.typography.headlineMedium) {
     // a new phase is read out once by TalkBack (§7.3); progress text is not a live region, so ticks stay quiet
     Text(text, style = style, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
-}
-
-@Composable
-private fun Quiet(text: String, style: TextStyle = MaterialTheme.typography.bodyLarge) {
-    Text(text, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -424,23 +459,8 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
     }
     if (refused) Problem(stringResource(R.string.start_refused))
     NotificationsOff()
-    Pill(stringResource(R.string.cancel), { actions.onEvent(Event.Back) }, Modifier.padding(top = 12.dp))
-}
-
-/** Says that notifications are off, and leads to Android's switch for them. Asked again on the way back from there. */
-@Composable
-private fun NotificationsOff() {
-    val context = LocalContext.current
-    var off by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(context) {
-        off = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        onPauseOrDispose {}
-    }
-    if (!off) return
-    Quiet(stringResource(R.string.notifications_off), MaterialTheme.typography.bodySmall)
-    Pill(stringResource(R.string.notifications_turn_on), {
-        start(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-    }, kind = Kind.Plain)
+    Pill(stringResource(R.string.another), actions.onLeave, Modifier.padding(top = 12.dp))
+    Pill(stringResource(R.string.cancel), actions.onCancel, kind = Kind.Plain)
 }
 
 @Composable

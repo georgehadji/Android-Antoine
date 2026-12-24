@@ -133,8 +133,14 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(NOTE_SEEN, false)
         set(value) = prefs.edit().putBoolean(NOTE_SEEN, value).apply()
 
+    /** The app asks for notifications once, at the first download. */
+    var notificationsAsked: Boolean
+        get() = prefs.getBoolean(NOTIFICATIONS_ASKED, false)
+        set(value) = prefs.edit().putBoolean(NOTIFICATIONS_ASKED, value).apply()
+
     private companion object {
         const val NOTE_SEEN = "note_seen"
+        const val NOTIFICATIONS_ASKED = "notifications_asked"
         const val THEME = "theme"
         const val BETAS = "betas"
         const val MOBILE_DATA = "mobile_data"

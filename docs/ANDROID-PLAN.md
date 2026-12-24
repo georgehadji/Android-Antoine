@@ -523,7 +523,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 
 **Built in step 5 (`android/app`).** What differs from the sketch above:
 - **Files.** `Jobs.kt` (`Job`, `JobState`, `JobRepository`), `JobRunner.kt`, `Saver.kt`, `WorkService.kt`, `AntoineApp.kt` (with `AppGraph`). A temporary `DebugActivity` submits links and lists the jobs until step 6.
-- **`JobRunner`** has no Android code, so JVM tests run it against fake ports (`JobsTest`, 20 tests). It runs one job: the space check, the download into `filesDir/work/<job id>`, then `FileStore.save` for each file. A done or cancelled job deletes its folder; a failed one keeps it for Retry.
+- **`JobRunner`** has no Android code, so JVM tests run it against fake ports (`JobsTest`, 20 tests). It runs one job: the space check, the download into `filesDir/work/<job id>`, then `FileStore.save` for each file. A done job deletes its folder; a cancelled one does 15 s later, once Undo is over; a failed one keeps it for Retry.
 - **Writers.** Besides `submit` and `cancel`, the list has `retry`, and the runner's own writes (`start`, `progress`, `saved`, `finish`). Progress ticks are not saved. Saves run on one background thread, in order: a temp file, synced, then a rename. A failed save (a full disk) keeps the list in memory, and the next change saves it again.
 - **Cancel.** The runner watches its own job in the list. When the job leaves `Running` (the user cancelled it, or `onTimeout` failed it with `TimeLimit`), the runner stops yt-dlp. The notification's Cancel action and the screen both just call `cancel`. Once the files are being saved, a cancel no longer stops the job: it ends `Done`, because its files are in Downloads. If the service itself goes away mid-job, the job ends `Failed(Interrupted)`.
 - **Stall watchdog:** 2 minutes with no event from yt-dlp fails the job as `Stalled`. The `.part` file stays. It pauses while a postprocessor runs: an mp3 encode of a long recording sends nothing for minutes.
@@ -614,12 +614,16 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 **Built in step 7** (`app/ui`, `app/SignIn.kt`):
 - Settings has the quality to tick first (`Quality`), mobile data, the theme, the YouTube sign-in, Clear recent links, Check for updates, the betas switch, About and Report a problem. A playlist offers no heights, so there a height setting ticks Best available.
 - The theme is the phone's, light or dark. Android 12+ keeps the choice for the app (`setApplicationNightMode`), so the splash screen follows it. Below that, the activity overrides its own configuration (`ui/Theme.kt`).
-- Settings is a screen state in `MainScreen`, not a Navigation Compose route. Sign-in is its own activity, `SignInActivity`. With one screen and one activity, routes add nothing yet.
+- Settings and About are pages of `MainScreen`, not a Navigation Compose route. Sign-in is its own activity, `SignInActivity`. With one screen and one activity, routes add nothing yet.
 - The picking screen is a `LazyColumn`, so a long playlist builds only the rows on screen. All videos start ticked. All ticked sends no `--playlist-items`; some ticked sends their numbers.
 - A playlist probe returns its entries from `sanitize_info(info)`, as `-J` prints them. The saved info file is cleaned with `sanitize_info(info, True)`, which drops `entries`. So a playlist downloads by its link, not from the info file.
 - Clips cut at keyframes on Android. Our ffmpeg has no video encoder, so `--force-keyframes-at-cuts` cannot run. `DownloadOptions.exactCuts` is false on Android, and the screen says a clip may start a few seconds early.
 - The clip fields ask for Android's time keyboard, because Compose's number keyboards often have no colon. A wrong time shows at its field, which scrolls into view.
 - Icons beside text take their size in sp (`Modifier.iconSize`), so they grow with it.
+- "Download another" and Back leave a running download, which goes on as a job. Cancel offers Undo for 10 s. The runner keeps a cancelled job's work folder for 15 s, so an undone download goes on from its `.part` file.
+- The app asks for notifications once, when the first download starts.
+- A playlist's quality comes before its videos: a long list would hide it.
+- `Slides` moves between screens. A deeper one slides in from the end, and Back takes it out under the finger. Android 16 and later send the back gesture's progress; older versions only play the slide.
 - The bridge sets `FFmpegPostProcessor._ffmpeg_location` as yt-dlp's `main()` does. Without it, `FFmpegFD.available()` ignores `--ffmpeg-location` and a clip fails with "ffmpeg is not installed".
 - yt-dlp waits in silence while ffmpeg fetches a clip: Cancel did nothing, and the watchdog failed any clip that took over 2 minutes. `ClipPopen` in the bridge looks every second: it stops ffmpeg on a cancel, and reports the file's growth as progress.
 - Cookies: `Cookies` writes a Netscape file to `noBackupFilesDir` once YouTube's `SAPISID` is set. Every probe and download reads the file at the time it starts. Sign out deletes the file, the WebView's cookies and its storage.
@@ -642,7 +646,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Debug builds turn on the pseudolocales. In en-XA at 200% font, every string was translated, but the Input screen's button row did not wrap: Settings got one letter wide. The button rows are `FlowRow` now.
 - TalkBack: each screen's title is a polite live region, so a new phase is read once. Progress ticks are not live, so they stay quiet.
 - Baseline Profile: the `:baselineprofile` module (`com.android.test` and `androidx.baselineprofile` 1.5.0) drives a cold start to the Input screen, then Settings and back. `./gradlew :app:generateBaselineProfile` writes `app/src/release/generated/baselineProfiles` (17,070 rules, also used as the startup profile). `profileinstaller` installs it where Play's cloud profiles don't reach.
-- The journey grants the notification permission first: a fresh install asks at start, and the prompt hid the Input screen.
+- The journey grants the notification permission first: when this was built, a fresh install asked at start, and the prompt hid the Input screen.
 - `StartupBenchmark` measures a cold start without and with the profile: `./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest`. On an emulator add `-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
 - On the Android 17 emulator, the median time to first display was 1,860 ms without the profile and 1,446 ms with it, over 10 runs each. The emulator is no mid-range phone: the §6 target (800 ms or less) still needs the phone. The benchmark uninstalls the app at the end, so it wipes the app's data and the YouTube sign-in.
 - On the POCO X7 (24095PCADG, MediaTek MT6878, 12 GB, Android 16), the median time to first display was 703 ms without the profile and 539 ms with it, over 10 cold starts each. That meets §6's 800 ms. The slowest start with the profile was 635 ms.

@@ -7,7 +7,10 @@ import antoine.core.FileStore
 import antoine.core.MediaSource
 import antoine.core.SavedFile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,13 +30,15 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs one job from start to end (docs/ANDROID-PLAN.md §3.6): the space check, the download into the job's own
  * work folder, the stall watchdog, then saving each file. No Android here, so the tests run it on the JVM.
  *
  * A job's work folder is `workRoot/<job id>`. A failed job keeps it, so Retry resumes from the `.part` file and
- * finds the finished files of a playlist again; a done or cancelled job deletes it.
+ * finds the finished files of a playlist again. A done job deletes it. A cancelled one does too, but only after
+ * [undoTime], so Undo resumes as Retry does.
  */
 class JobRunner(
     private val jobs: JobRepository,
@@ -47,7 +52,12 @@ class JobRunner(
     private val mobileData: StateFlow<MobileData> = MutableStateFlow(MobileData.Always),
     /** The signed-in cookies file's path, read at each attempt; null when signed out. */
     private val cookies: () -> String? = { null },
+    /** Longer than the screen offers Undo (10 s). */
+    private val undoTime: Duration = 15.seconds,
 ) {
+    /** Outlives the service, which stops when nothing is left to run. */
+    private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /**
      * Returns when the job is Done, Failed or Cancelled. The job stops early when it leaves Running: the user
      * cancelled it, or Android's time limit failed it. Throws only when the caller is cancelled, and then the job
@@ -76,8 +86,11 @@ class JobRunner(
                 jobs.finish(job.id, JobState.Failed(Failure.Interrupted))
                 throw e
             }
-            // the job left Running: a cancel leaves no files; a time limit keeps them for Retry
-            if (jobs.get(job.id)?.state is JobState.Cancelled) dir.deleteRecursively()
+            // the job left Running: a cancel leaves no files, once Undo is over; a time limit keeps them for Retry
+            cleanup.launch {
+                delay(undoTime)
+                if (jobs.get(job.id)?.state is JobState.Cancelled) dir.deleteRecursively()
+            }
             return
         } catch (e: Exception) {
             // MediaStore or the file system failed while saving; the job fails instead of the whole app

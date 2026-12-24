@@ -664,14 +664,14 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - `release-android.yml` builds twice and compares the APKs, then signs them in the protected `android-release` environment. It checks the signer against `android/release-cert.sha256` and publishes the APKs, `SHA256SUMS`, `mapping.txt` and the changelog.
 - `tools/fetch.sh` downloads the natives from the `android-natives-v1` release. `--container` copies them from a local build instead.
 - The in-app updater (`Updater.kt`) reads the releases once a day, offers betas only when Settings says so, and only says "update it elsewhere" when another installer manages the app. It downloads over HTTPS into private storage, not through DownloadManager: an APK of about 23 MB needs no system download, and the file never sits in shared storage.
-- The updater checked out end to end on the Android 17 emulator, against a test server through `adb reverse`. Version 1 updated itself to version 2. An APK signed by another key was refused, and the app stayed on version 2.
+- The updater checked out end to end on the Android 17 emulator, against a test server through `adb reverse`. Version 1 updated itself to version 2. An APK signed by another key was refused, and the app stayed on version 2. On a real phone (Xiaomi, Android 16), the published `0.1.0-beta.1` updated itself to `0.1.0-beta.2` and kept its settings and YouTube sign-in.
 - `SECURITY.md`, the issue form and `fastlane/metadata/android/en-US/` are in the repo.
 - Gradle dependency verification: `android/gradle/verification-metadata.xml` pins a SHA-256 for every dependency and plugin. A changed hash fails the build. aapt2 differs by OS, so the Linux jar's hash, taken from Google Maven, sits beside the Windows one.
 - CI compiles the instrumented tests too. One had stopped compiling and nothing noticed.
 - detekt runs in CI and in the release build, and a finding fails both. It is 2.0.0-alpha.7, because the stable 1.23 predates Kotlin 2.5. `android/detekt.yml` fits the defaults to this code: guard clauses with early returns, Compose's long PascalCase functions, and lines up to 150 characters. The few deliberate broad catches carry a `@Suppress` with the reason.
 - The release key exists and `android/release-cert.sha256` pins its certificate. The `android-release` environment holds the key and needs the owner's approval to run. `0.1.0-beta.1` was the first release through it.
 - Private vulnerability reporting is on.
-- The version is set to `0.1.0-beta.2`, versionCode 2.
+- The version is set to `0.1.0-beta.3`, versionCode 3.
 - A power cut soon after the first start can leave Chaquopy's unpacked files empty, because it doesn't force them to disk. Python then ends the process at every start, with no exception to catch. `YtDlp.start` leaves a marker while Python starts; if the marker is still there next time, it unpacks everything again.
 - Not done yet:
   - registering the package and key for developer verification;

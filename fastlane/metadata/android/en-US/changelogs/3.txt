@@ -1,0 +1,3 @@
+Fixed: if a check for a new version failed, for example while you were offline, Antoine waited a whole day before it tried again. Now it tries again after an hour.
+
+To hear about the next beta, turn on "Offer beta versions" in Settings.

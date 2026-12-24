@@ -38,7 +38,7 @@ private fun MacrobenchmarkScope.startAndLook() {
     // the fair-use note shows on a fresh install only
     device.wait(Until.findObject(By.text("OK")), 2_000)?.click()
     check(device.wait(Until.hasObject(By.text("Paste")), WAIT_MS)) { "the Input screen did not show" }
-    device.findObject(By.text("Settings")).click()
+    device.findObject(By.desc("Settings")).click()
     check(device.wait(Until.hasObject(By.text("Downloads on mobile data")), WAIT_MS)) { "Settings did not show" }
     device.pressBack()
     device.wait(Until.hasObject(By.text("Paste")), WAIT_MS)

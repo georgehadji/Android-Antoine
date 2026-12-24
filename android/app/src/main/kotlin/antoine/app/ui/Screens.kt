@@ -49,6 +49,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -296,7 +297,9 @@ private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-            Pill(stringResource(R.string.settings), actions.onSettings, kind = Kind.Plain, icon = Icons.Gear)
+            IconButton(actions.onSettings) {
+                Icon(Icons.Gear, contentDescription = stringResource(R.string.settings), tint = MaterialTheme.colorScheme.primary)
+            }
         }
         Column(
             Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 24.dp),

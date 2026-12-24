@@ -3,6 +3,7 @@ package antoine.app.ui
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -41,7 +42,8 @@ class ScreensTest {
     private var retries = 0
     private var allowed = 0
     private var signIns = 0
-    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ }, { signIns++ })
+    private var settings = 0
+    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ }, { signIns++ }) { settings++ }
 
     private val video = Choice(ChoiceKind.Video, listOf("-f", "18"), height = 360, approxBytes = 29e6)
     private val audio = Choice(ChoiceKind.Audio, listOf("-x"))
@@ -58,6 +60,14 @@ class ScreensTest {
         rule.onNodeWithText("Go").performClick()
         rule.onNodeWithText("youtube.com/watch?v=abc").performClick()
         assertEquals(listOf(Event.Submit("https://x.com/a/status/1"), Event.Submit("https://www.youtube.com/watch?v=abc")), events)
+    }
+
+    @Test
+    fun theSettingsIconSaysItsNameToAScreenReader() {
+        show(FlowState())
+        rule.onNodeWithText("Settings").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        assertEquals(1, settings)
     }
 
     @Test

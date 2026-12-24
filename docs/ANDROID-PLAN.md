@@ -624,6 +624,9 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - The app asks for notifications once, when the first download starts.
 - A playlist's quality comes before its videos: a long list would hide it.
 - `Slides` moves between screens. A deeper one slides in from the end, and Back takes it out under the finger. Android 16 and later send the back gesture's progress; older versions only play the slide.
+- A download's buttons name it to a screen reader: "Open, <title>".
+- Open and Share say so when no app opens the file, or when the file is gone. Android throws `SecurityException` for a deleted file.
+- A link shared while Settings is open closes Settings, so its video shows.
 - The bridge sets `FFmpegPostProcessor._ffmpeg_location` as yt-dlp's `main()` does. Without it, `FFmpegFD.available()` ignores `--ffmpeg-location` and a clip fails with "ffmpeg is not installed".
 - yt-dlp waits in silence while ffmpeg fetches a clip: Cancel did nothing, and the watchdog failed any clip that took over 2 minutes. `ClipPopen` in the bridge looks every second: it stops ffmpeg on a cancel, and reports the file's growth as progress.
 - Cookies: `Cookies` writes a Netscape file to `noBackupFilesDir` once YouTube's `SAPISID` is set. Every probe and download reads the file at the time it starts. Sign out deletes the file, the WebView's cookies and its storage.

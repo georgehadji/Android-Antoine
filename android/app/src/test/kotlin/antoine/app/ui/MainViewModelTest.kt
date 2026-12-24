@@ -13,15 +13,19 @@ import antoine.core.flow.DownloadRequest
 import antoine.core.flow.Event
 import antoine.core.flow.Phase
 import antoine.core.ytdlp.VideoInfo
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -29,7 +33,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
@@ -192,6 +195,15 @@ class MainViewModelTest {
         // its end is no longer this screen's
         jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
         assertEquals(Phase.Input(), model.flow.value.phase)
+    }
+
+    @Test
+    fun `a shared link asks for its screen, and a typed one does not`() = runBlocking {
+        val model = model()
+        model.onEvent(Event.Submit(link))
+        assertNull(withTimeoutOrNull(100) { model.shared.first() })
+        model.share(link)
+        assertEquals(Unit, withTimeoutOrNull(1000) { model.shared.first() })
     }
 
     @Test

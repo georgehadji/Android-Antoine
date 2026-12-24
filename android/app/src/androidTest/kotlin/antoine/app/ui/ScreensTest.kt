@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -114,7 +116,32 @@ class ScreensTest {
         rule.onNodeWithText("Use mobile data").performScrollTo().performClick()
         rule.onNodeWithText("Cancel").performScrollTo().performClick()
         rule.onNodeWithText("Open").performScrollTo().assertIsEnabled()
+        // a screen reader says which download a button is for
+        rule.onNodeWithContentDescription("Open, Saved one").assertExists()
+        rule.onNodeWithContentDescription("Cancel, Running one").assertExists()
         assertEquals(listOf("allow run", "cancel run"), sent)
+    }
+
+    @Test
+    fun openingOrSharingADeletedFileKeepsTheAppRunning() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        val gone = SavedFile("content://media/external_primary/downloads/999999999")
+        rule.setContent { AntoineTheme { JobCard(Job("a", request, "One", JobState.Done(listOf(gone)), since = 1), JobActions()) } }
+        rule.onNodeWithText("Open").performClick().assertIsDisplayed()
+        rule.onNodeWithText("Share").performClick()
+    }
+
+    @Test
+    fun aDownloadOfUnknownSizeHasABarInTheList() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        var waiting by mutableStateOf<Waiting?>(null)
+        rule.setContent {
+            val job = Job("a", request, "One", JobState.Running(downloaded = 5, waiting = waiting), since = 1)
+            AntoineTheme { JobCard(job, JobActions()) }
+        }
+        rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
+        waiting = Waiting.Network
+        rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
     }
 
     @Test

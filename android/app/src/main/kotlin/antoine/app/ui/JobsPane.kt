@@ -84,16 +84,16 @@ internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifie
             when (val state = job.state) {
                 is JobState.Queued, is JobState.Running -> {
                     if ((state as? JobState.Running)?.waiting == Waiting.Wifi) {
-                        Pill(stringResource(R.string.use_mobile_data), { actions.onAllowMobileData(job.id) }, kind = Kind.Accent)
+                        Pill(stringResource(R.string.use_mobile_data), { actions.onAllowMobileData(job.id) }, kind = Kind.Accent, about = job.title)
                     }
-                    Pill(stringResource(R.string.cancel), { actions.onCancel(job.id) })
+                    Pill(stringResource(R.string.cancel), { actions.onCancel(job.id) }, about = job.title)
                 }
-                is JobState.Failed, is JobState.Cancelled -> Pill(stringResource(R.string.try_again), { actions.onRetry(job.id) })
+                is JobState.Failed, is JobState.Cancelled -> Pill(stringResource(R.string.try_again), { actions.onRetry(job.id) }, about = job.title)
                 // a playlist's files are in the folder; one card can't offer them all
                 is JobState.Done -> state.files.singleOrNull()?.let { file ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f))
-                        Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share)
+                        Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f), about = job.title)
+                        Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share, about = job.title)
                     }
                 }
             }
@@ -111,7 +111,8 @@ private fun JobStatus(state: JobState, quiet: Color) {
         // an error has words, not only a colour (§7.3)
         is JobState.Failed -> Text(failureText(state.failure), style = small, color = MaterialTheme.colorScheme.error)
         is JobState.Running -> {
-            fraction(state)?.let { Bar(it) }
+            // waiting for the phone's network isn't progress, so it has no bar
+            if (state.waiting == null) Bar(fraction(state))
             Text(runningText(state), style = small, color = quiet)
         }
     }

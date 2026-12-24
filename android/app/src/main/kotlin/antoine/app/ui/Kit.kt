@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -67,7 +68,7 @@ fun Modifier.iconSize(size: Int): Modifier = size(with(LocalDensity.current) { s
 
 enum class Kind { Accent, Quiet, Plain }
 
-/** A pill button. It sinks a little under the finger. */
+/** A pill button. It sinks a little under the finger. [about]: what it acts on, for a screen reader, when several buttons say the same. */
 @Composable
 fun Pill(
     text: String,
@@ -76,6 +77,7 @@ fun Pill(
     kind: Kind = Kind.Quiet,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    about: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
@@ -89,7 +91,8 @@ fun Pill(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = if (kind == Kind.Plain) 48.dp else 52.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        modifier = modifier.heightIn(min = if (kind == Kind.Plain) 48.dp else 52.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .semantics { if (about != null) contentDescription = "$text, $about" },
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
         elevation = null,
@@ -218,7 +221,8 @@ fun Field(
     val edge = when {
         wrong -> scheme.error
         focused -> scheme.primaryContainer
-        else -> scheme.outlineVariant
+        // not outlineVariant: the edge shows where to type, so it needs 3:1
+        else -> scheme.outline
     }
     TextField(
         value = value,

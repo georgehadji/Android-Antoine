@@ -14,17 +14,20 @@ import antoine.core.flow.Event
 import antoine.core.flow.FlowState
 import antoine.core.flow.Phase
 import antoine.core.flow.reduce
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * The screen's state (docs/ANDROID-PLAN.md §3.7): core's [reduce] decides, this runs the effects through the ports
@@ -52,6 +55,11 @@ class MainViewModel(
 
     /** The id of the job the Downloading or Done screen shows. */
     val jobId: StateFlow<String?> = job.asStateFlow()
+
+    private val shares = Channel<Unit>(Channel.CONFLATED)
+
+    /** Each link shared to the app, so that its screen comes to the front. */
+    val shared: Flow<Unit> = shares.receiveAsFlow()
 
     private val refused = MutableStateFlow(false)
 
@@ -112,6 +120,7 @@ class MainViewModel(
     fun share(url: String) {
         if (state.value.phase is Phase.Downloading) letGo()
         onEvent(Event.Submit(url))
+        shares.trySend(Unit)
     }
 
     /** Back to an empty link box from a download, which goes on as a job. */

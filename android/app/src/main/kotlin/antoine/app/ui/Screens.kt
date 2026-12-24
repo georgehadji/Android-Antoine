@@ -136,6 +136,8 @@ private enum class Page { Main, Settings, About }
 fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(Page.Main) }
+    // a link shared while Settings is open would load behind it
+    LaunchedEffect(Unit) { model.shared.collect { page = Page.Main } }
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
     val scope = rememberCoroutineScope()
     // the report and the check read exit traces and files, so they stay off the main thread
@@ -484,8 +486,8 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
                 Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             }
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f), Kind.Accent)
-                Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share)
+                Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f), Kind.Accent, about = name)
+                Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share, about = name)
             }
         }
     }
@@ -547,7 +549,11 @@ internal fun start(context: Context, intent: Intent) {
     try {
         context.startActivity(intent)
     } catch (ignored: ActivityNotFoundException) {
-        // no app opens this type; nothing else to do here
+        Toast.makeText(context, R.string.no_app, Toast.LENGTH_LONG).show()
+    } catch (e: SecurityException) {
+        // a file that was deleted, or saved before a reinstall: Android won't let the app hand it over
+        Log.w(AntoineApp.TAG, "Android refused to open a file", e)
+        Toast.makeText(context, R.string.file_gone, Toast.LENGTH_LONG).show()
     }
 }
 

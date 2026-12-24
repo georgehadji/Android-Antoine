@@ -23,22 +23,17 @@ async function updateWindows() {
 }
 
 async function updateAndroid() {
+  // Betas count: until a stable version is out, they are the only releases.
   const releases = await getJson("Android-Antoine/releases?per_page=30");
-  const release = releases.find(
-    (r) => !r.draft && !r.prerelease && r.tag_name?.startsWith("android-v") &&
-      r.assets?.some((a) => a.name.endsWith(".apk")),
-  );
-  if (!release || !fromGitHub(release.html_url)) return;
-
-  const version = release.tag_name.slice("android-v".length);
-  const body = document.getElementById("android-body");
-  const intro = document.createElement("p");
-  intro.textContent = `Version ${version} is out. Add it to Obtainium to install it and get updates, or download the APK for your phone. Needs Android 10 or later, 64-bit.`;
-  const link = document.createElement("a");
-  link.className = "btn";
-  link.href = release.html_url;
-  link.textContent = "Get the Android app";
-  body.replaceChildren(intro, link);
+  for (const release of releases) {
+    if (release.draft || !release.tag_name?.startsWith("android-v")) continue;
+    const apk = release.assets?.find((a) => a.name.endsWith("-arm64-v8a.apk"));
+    if (!apk || !fromGitHub(apk.browser_download_url)) continue;
+    document.getElementById("apk-link").href = apk.browser_download_url;
+    document.getElementById("apk-version").textContent = `Version ${release.tag_name.slice("android-v".length)}`;
+    document.getElementById("apk-size").textContent = megabytes(apk.size);
+    return;
+  }
 }
 
 // The demo's pick step: show the file a format would save.

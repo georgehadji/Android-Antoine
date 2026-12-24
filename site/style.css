@@ -176,7 +176,7 @@ section + section { border-top: 1px solid var(--line); padding-block: var(--s5);
 .more strong { color: var(--text); font-weight: 600; }
 
 .android p { margin: 0; max-width: 40rem; }
-.android .btn { margin-top: var(--s3); }
+.android .btn { margin-block: var(--s2); }
 
 .foot {
   border-top: 1px solid var(--line); padding-block: var(--s4) var(--s5);

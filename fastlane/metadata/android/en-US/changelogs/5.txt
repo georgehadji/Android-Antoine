@@ -1,0 +1,9 @@
+Fixed:
+- Updates install on Xiaomi, Redmi and POCO phones again. If this one fails, install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.
+
+New:
+- Running and recent downloads show on the start screen.
+- Errors are in plain words.
+- Signing out of YouTube asks first.
+- A button turns on notifications.
+- Settings is a gear icon.

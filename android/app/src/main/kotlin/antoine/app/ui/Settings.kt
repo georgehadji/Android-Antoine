@@ -1,14 +1,16 @@
 package antoine.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -17,14 +19,15 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -47,61 +50,90 @@ fun SettingsScreen(
     onBetas: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.mobile_data_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Column(Modifier.selectableGroup()) {
-                for ((value, label) in listOf(
-                    MobileData.Ask to R.string.mobile_data_ask,
-                    MobileData.Always to R.string.mobile_data_always,
-                    MobileData.WifiOnly to R.string.mobile_data_wifi,
-                )) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = value == mobileData, onClick = { onMobileData(value) }, role = Role.RadioButton),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected = value == mobileData, onClick = null)
-                        Text(stringResource(label))
-                    }
+    Page(stringResource(R.string.settings), onClose) {
+        GroupLabel(stringResource(R.string.mobile_data_title))
+        Group(Modifier.selectableGroup()) {
+            listOf(
+                MobileData.Ask to R.string.mobile_data_ask,
+                MobileData.Always to R.string.mobile_data_always,
+                MobileData.WifiOnly to R.string.mobile_data_wifi,
+            ).forEachIndexed { index, (value, label) ->
+                val on = value == mobileData
+                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onMobileData(value) }, role = Role.RadioButton)) {
+                    Text(stringResource(label), Modifier.weight(1f))
+                    Chosen(on)
                 }
             }
-            Text(stringResource(R.string.youtube_account), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            if (signedIn) {
-                Text(stringResource(R.string.signed_in))
-                OutlinedButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out)) }
-            } else {
-                Text(stringResource(R.string.signed_out))
-                Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
+        }
+
+        GroupLabel(stringResource(R.string.youtube_account))
+        Group {
+            Cell(first = true, Modifier.clickable(role = Role.Button, onClick = if (signedIn) onSignOut else onSignIn)) {
+                Text(
+                    stringResource(if (signedIn) R.string.sign_out else R.string.sign_in),
+                    color = if (signedIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
             }
-            Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(value = betas, onValueChange = onBetas, role = Role.Switch),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        }
+        GroupNote(stringResource(if (signedIn) R.string.signed_in else R.string.signed_out))
+
+        GroupLabel(stringResource(R.string.updates_title))
+        Group {
+            Cell(first = true, Modifier.toggleable(value = betas, onValueChange = onBetas, role = Role.Switch)) {
                 Text(stringResource(R.string.updates_betas), Modifier.weight(1f))
-                Switch(checked = betas, onCheckedChange = null)
+                Toggle(betas)
             }
-            Text(stringResource(R.string.help_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.report_hint))
-            OutlinedButton(onClick = onReport) { Text(stringResource(R.string.report)) }
-            OutlinedButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
-            OutlinedButton(onClick = onClose) { Text(stringResource(R.string.back)) }
+        }
+
+        GroupLabel(stringResource(R.string.help_title))
+        Group {
+            LinkCell(stringResource(R.string.report), first = true, onReport)
+            LinkCell(stringResource(R.string.about), first = false, onAbout)
+        }
+        GroupNote(stringResource(R.string.report_hint))
+    }
+}
+
+/** A switch that only shows its state; the row takes the tap. */
+@Composable
+private fun Toggle(on: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Switch(
+        checked = on,
+        onCheckedChange = null,
+        // with something in it, the thumb keeps one size, on or off
+        thumbContent = {},
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = scheme.primaryContainer,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = scheme.outline,
+            uncheckedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+/** A screen opened from another: Back, a large title, and groups under it. */
+@Composable
+internal fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BackBar(stringResource(R.string.back), onBack)
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .widthIn(max = COLUMN)
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+                    // the last rows scroll under the gesture bar, not to a hard edge above it
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+                content()
+            }
         }
     }
 }

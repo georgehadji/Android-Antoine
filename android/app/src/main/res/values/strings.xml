@@ -29,7 +29,6 @@
     <string name="recent">Recent</string>
     <string name="probing">Looking at the link…</string>
     <string name="back">Back</string>
-    <string name="format">Format</string>
     <string name="videos">Video</string>
     <string name="audio">Audio</string>
     <string name="best">Best</string>
@@ -39,6 +38,7 @@
     <string name="playlist_count">Playlist · %1$d videos</string>
     <string name="download">Download</string>
     <string name="queued_state">Queued</string>
+    <string name="percent">%1$d%%</string>
     <string name="downloaded_of">%1$s of %2$s</string>
     <string name="downloaded">%1$s</string>
     <string name="start_refused">Android didn’t let the download start. It starts when you open Antoine again.</string>

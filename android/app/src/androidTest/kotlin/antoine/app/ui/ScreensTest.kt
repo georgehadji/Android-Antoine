@@ -72,7 +72,7 @@ class ScreensTest {
         rule.onNodeWithText("360p", substring = true).assertIsSelected()
         rule.onNodeWithText("MP3").performClick()
         rule.onNodeWithText("MP3").assertIsSelected()
-        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Download").performClick()
         assertEquals(listOf(Event.Pick(1)), events)
     }
 
@@ -106,12 +106,12 @@ class ScreensTest {
         show(FlowState(phase = Phase.Picking, url = "https://a", info = list, choices = listOf(video, audio)))
         rule.onNodeWithText("Videos · 3 of 3").assertExists()
         rule.onNodeWithText("Two").performClick()
-        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Download").performClick()
         assertEquals(listOf(Event.Pick(0, items = listOf(1, 3))), events)
 
         rule.onNodeWithText("Select all").performScrollTo().performClick()
         rule.onNodeWithText("Select none").performClick()
-        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Download").performClick()
         rule.onNodeWithText("Tick at least one video.").assertExists()
         assertEquals(1, events.size)
     }
@@ -121,13 +121,13 @@ class ScreensTest {
         show(FlowState(phase = Phase.Picking, url = "https://a", info = VideoInfo(title = "A video", duration = 300.0), choices = listOf(video, audio)))
         rule.onNodeWithText("Start").performScrollTo().performTextInput("1:20")
         rule.onNodeWithText("End").performTextInput("0:30")
-        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Download").performClick()
         rule.onNodeWithText("The end must come after the start.").assertExists()
         assertEquals(emptyList<Event>(), events)
 
         rule.onNodeWithText("End").performTextClearance()
         rule.onNodeWithText("End").performTextInput("2:05")
-        rule.onNodeWithText("Download").performScrollTo().performClick()
+        rule.onNodeWithText("Download").performClick()
         assertEquals(listOf(Event.Pick(0, clip = Clip(80.0, 125.0))), events)
     }
 
@@ -169,6 +169,6 @@ class ScreensTest {
     fun aboutListsTheParts() {
         rule.setContent { AntoineTheme { AboutScreen {} } }
         rule.onNodeWithText("FFmpeg 9.1 · LGPL 3.0", substring = true).performScrollTo().assertExists()
-        rule.onNodeWithText("Back").performScrollTo().performClick()
+        rule.onNodeWithText("Back").performClick()
     }
 }

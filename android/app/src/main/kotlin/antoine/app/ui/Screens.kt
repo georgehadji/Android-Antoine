@@ -5,38 +5,51 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,17 +65,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,7 +97,6 @@ import antoine.core.flow.Event
 import antoine.core.flow.FlowState
 import antoine.core.flow.Phase
 import antoine.core.format.formatBytes
-import antoine.core.format.formatDuration
 import antoine.core.url.firstUrl
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
@@ -91,6 +107,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The widest a column of text and controls gets, on a tablet or a phone on its side. */
+internal val COLUMN = 520.dp
 
 /** What the screens can ask for besides core's events. */
 class Actions(
@@ -196,13 +215,13 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
         } else {
             Row(Modifier.fillMaxSize()) {
                 Screen(state, list.find { it.id == id }, refused, actions, Modifier.weight(1f))
-                VerticalDivider()
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Surface(Modifier.weight(1f).fillMaxHeight()) {
                     JobsPane(
                         list,
                         onCancel = graph.jobs::cancel,
                         onRetry = { graph.jobs.retry(it); graph.startWork(context) },
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
                     )
                 }
             }
@@ -213,39 +232,54 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
 /** Stateless, for previews and UI tests. */
 @Composable
 fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions, modifier: Modifier = Modifier) {
-    val res = LocalContext.current.resources
-    // a playlist's rows are list items; every other phase is one item
-    val form = if (state.phase == Phase.Picking) rememberPickForm(state) else null
+    val res = LocalResources.current
     Surface(modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (form != null) {
-                picking(state, form, onDownload = { pickEvent(state, form, res)?.let(actions.onEvent) }, onBack = { actions.onEvent(Event.Back) })
-            } else {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        when (val phase = state.phase) {
-                            is Phase.Input -> InputPane(state, phase, actions)
-                            is Phase.Probing -> ProbingPane(phase, actions)
-                            is Phase.Downloading -> DownloadingPane(state, job, refused, actions)
-                            is Phase.Done -> DonePane(phase, actions)
-                            is Phase.Error -> ErrorPane(phase, actions)
-                            Phase.Picking -> Unit
-                        }
-                    }
+        // one phase melts into the next; while it leaves, the old one keeps the state it had
+        AnimatedContent(
+            state,
+            contentKey = { it.phase::class },
+            transitionSpec = {
+                (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(120))
+            },
+            label = "phase",
+        ) { shown ->
+            when (val phase = shown.phase) {
+                is Phase.Input -> InputPane(shown, phase, actions)
+                is Phase.Probing -> Centred { ProbingPane(shown, phase, actions) }
+                Phase.Picking -> {
+                    val form = rememberPickForm(shown)
+                    PickingPane(shown, form, { pickEvent(shown, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
                 }
+                is Phase.Downloading -> Centred { DownloadingPane(shown, job, refused, actions) }
+                is Phase.Done -> Centred { DonePane(phase, actions) }
+                is Phase.Error -> Centred { ErrorPane(phase, actions) }
             }
         }
     }
 }
 
+/** One thing in the middle of the screen, in a comfortable column; it scrolls when the text is large or the window low. */
 @Composable
-private fun Title(text: String) {
+private fun Centred(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun Title(text: String, style: TextStyle = MaterialTheme.typography.headlineMedium) {
     // a new phase is read out once by TalkBack (§7.3); progress text is not a live region, so ticks stay quiet
-    Text(text, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+    Text(text, style = style, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+}
+
+@Composable
+private fun Quiet(text: String, style: TextStyle = MaterialTheme.typography.bodyLarge) {
+    Text(text, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -253,61 +287,86 @@ private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val submit = { actions.onEvent(Event.Submit(state.urlInput)) }
-    Title(stringResource(R.string.input_title))
-    Text(stringResource(R.string.input_subhead), style = MaterialTheme.typography.bodyLarge)
-    OutlinedTextField(
-        value = state.urlInput,
-        onValueChange = actions.onInput,
-        label = { Text(stringResource(R.string.link_label)) },
-        placeholder = { Text(stringResource(R.string.link_hint)) },
-        singleLine = true,
-        isError = phase.warning != null,
-        supportingText = phase.warning?.let { { Text(stringResource(R.string.not_a_link)) } },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { submit() }),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    // buttons wrap to a new line at a large font size (§7.3)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = {
-            scope.launch {
-                val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                if (text != null) actions.onEvent(Event.Submit(firstUrl(text) ?: text))
+    Column(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+            Pill(stringResource(R.string.settings), actions.onSettings, kind = Kind.Plain, icon = Icons.Gear)
+        }
+        Column(
+            Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.padding(bottom = 16.dp))
+            Title(stringResource(R.string.input_title))
+            Quiet(stringResource(R.string.input_subhead))
+            Field(
+                value = state.urlInput,
+                onValue = actions.onInput,
+                label = stringResource(R.string.link_label),
+                hint = stringResource(R.string.link_hint),
+                icon = Icons.Link,
+                wrong = phase.warning != null,
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                onKeyboard = KeyboardActions(onGo = { submit() }),
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+            )
+            if (phase.warning != null) Problem(stringResource(R.string.not_a_link))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(stringResource(R.string.paste), {
+                    scope.launch {
+                        val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                        if (text != null) actions.onEvent(Event.Submit(firstUrl(text) ?: text))
+                    }
+                }, Modifier.weight(1f), icon = Icons.Clipboard)
+                Pill(stringResource(R.string.go), submit, Modifier.weight(1f), Kind.Accent)
             }
-        }) { Text(stringResource(R.string.paste)) }
-        Button(onClick = submit) { Text(stringResource(R.string.go)) }
-        TextButton(onClick = actions.onSettings) { Text(stringResource(R.string.settings)) }
-    }
-    if (state.history.isNotEmpty()) {
-        Text(stringResource(R.string.recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-        for (link in state.history) {
-            TextButton(onClick = { actions.onEvent(Event.Submit(link)) }, modifier = Modifier.fillMaxWidth()) {
-                Text(shortLink(link), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
-            }
+            if (state.history.isNotEmpty()) Recent(state.history) { actions.onEvent(Event.Submit(it)) }
         }
     }
 }
 
 @Composable
-private fun ProbingPane(phase: Phase.Probing, actions: Actions) {
-    CircularProgressIndicator()
-    Text(phase.status?.let(::sentence) ?: stringResource(R.string.probing), style = MaterialTheme.typography.bodyLarge)
-    OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.cancel)) }
+private fun Recent(links: List<String>, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        GroupLabel(stringResource(R.string.recent))
+        Group {
+            links.forEachIndexed { index, link ->
+                Cell(first = index == 0, Modifier.clickable(role = Role.Button) { onPick(link) }) {
+                    Text(shortLink(link), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
 }
 
+/** The shape of what comes next, breathing while the link is looked at. */
 @Composable
-internal fun Thumbnail(url: String) {
-    val width = with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.roundToPx() }
-    val bitmap by produceState<Bitmap?>(null, url) { value = withContext(Dispatchers.IO) { Thumbnails.load(url, width) } }
-    bitmap?.let {
-        // decorative: the title next to it says what it is
-        Image(
-            it.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(16f / 9f),
-        )
+private fun ProbingPane(state: FlowState, phase: Phase.Probing, actions: Actions) {
+    val breath by rememberInfiniteTransition(label = "breath")
+        .animateFloat(1f, 0.45f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breath")
+    val blank = MaterialTheme.colorScheme.secondaryContainer
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = breath }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(blank, CardShape))
+        Box(Modifier.fillMaxWidth(0.8f).height(18.dp).background(blank, CircleShape))
+        Box(Modifier.fillMaxWidth(0.45f).height(14.dp).background(blank, CircleShape))
     }
+    Title(phase.status?.let(::sentence) ?: stringResource(R.string.probing), MaterialTheme.typography.titleMedium)
+    Text(
+        shortLink(state.url),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Pill(stringResource(R.string.cancel), { actions.onEvent(Event.Back) }, Modifier.padding(top = 12.dp))
 }
 
 @Composable
@@ -322,73 +381,62 @@ internal fun choiceLabel(choice: Choice): String {
 
 @Composable
 private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actions: Actions) {
-    Title(job?.title ?: state.url)
     val running = job?.state as? JobState.Running
-    when {
-        running == null -> {
-            Text(stringResource(R.string.queued_state))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        running.waiting == Waiting.Network -> Text(stringResource(R.string.waiting_network))
-        running.waiting == Waiting.Wifi -> {
-            Text(stringResource(R.string.waiting_wifi))
-            Button(onClick = actions.onAllowMobileData) { Text(stringResource(R.string.use_mobile_data)) }
-        }
-        running.step != null -> {
-            Text(stringResource(R.string.processing, running.step))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        else -> {
-            val total = running.total
-            if (total != null && total > 0) {
-                LinearProgressIndicator(progress = { (running.downloaded.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                Text(stringResource(R.string.downloaded_of, formatBytes(running.downloaded.toDouble()), formatBytes(total.toDouble())))
-            } else {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(stringResource(R.string.downloaded, formatBytes(running.downloaded.toDouble())))
-            }
-        }
+    state.info?.thumbnail?.let { Thumbnail(it) }
+    Title(job?.title ?: shortLink(state.url), MaterialTheme.typography.headlineSmall)
+    if (running?.item != null && running.items != null) Quiet(stringResource(R.string.item_of, running.item, running.items))
+    val done = running?.let(::fraction)
+    if (done != null) Text(stringResource(R.string.percent, (done * 100).toInt()), style = MaterialTheme.typography.displaySmall)
+    // waiting for the phone's network isn't progress, so it has no bar
+    if (running?.waiting == null) Bar(done, Modifier.padding(vertical = 4.dp))
+    Quiet(if (running == null) stringResource(R.string.queued_state) else runningText(running))
+    if (running?.waiting == Waiting.Wifi) {
+        Pill(stringResource(R.string.use_mobile_data), actions.onAllowMobileData, Modifier.fillMaxWidth(), Kind.Accent)
     }
-    if (running?.item != null && running.items != null) Text(stringResource(R.string.item_of, running.item, running.items))
-    if (refused) Text(stringResource(R.string.start_refused), color = MaterialTheme.colorScheme.error)
+    if (refused) Problem(stringResource(R.string.start_refused))
     val context = LocalContext.current
     if (!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-        Text(stringResource(R.string.notifications_off), style = MaterialTheme.typography.bodySmall)
+        Quiet(stringResource(R.string.notifications_off), MaterialTheme.typography.bodySmall)
     }
-    OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.cancel)) }
+    Pill(stringResource(R.string.cancel), { actions.onEvent(Event.Back) }, Modifier.padding(top = 12.dp))
 }
 
 @Composable
 private fun DonePane(phase: Phase.Done, actions: Actions) {
     val context = LocalContext.current
-    Title(stringResource(R.string.done_title))
     val audio = phase.files.firstOrNull()?.location?.contains("/audio/") == true
-    Text(stringResource(if (audio) R.string.done_where_audio else R.string.done_where_video))
+    Mark(Icons.Check, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
+    Title(stringResource(R.string.done_title))
+    Quiet(stringResource(if (audio) R.string.done_where_audio else R.string.done_where_video))
     for (file in phase.files) {
         val uri = Uri.parse(file.location)
         val name by produceState(uri.lastPathSegment.orEmpty(), uri) { withContext(Dispatchers.IO) { displayName(context, uri) }?.let { value = it } }
-        Text(name, style = MaterialTheme.typography.bodyLarge)
-        // buttons wrap to a new line at a large font size (§7.3)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { open(context, file) }) { Text(stringResource(R.string.open)) }
-            OutlinedButton(onClick = { share(context, file) }) { Text(stringResource(R.string.share)) }
+        Group(Modifier.padding(top = 8.dp)) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (audio) Icons.Music else Icons.Film, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            }
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f), Kind.Accent)
+                Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share)
+            }
         }
     }
-    phase.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.another)) }
+    phase.warning?.let { Quiet(it, MaterialTheme.typography.bodySmall) }
+    Pill(stringResource(R.string.another), { actions.onEvent(Event.Back) }, kind = Kind.Plain)
 }
 
 @Composable
 private fun ErrorPane(phase: Phase.Error, actions: Actions) {
-    Title(stringResource(R.string.error_title))
-    Text(failureText(phase.failure), style = MaterialTheme.typography.bodyLarge)
+    Mark(Icons.Alert, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.errorContainer)
+    Title(stringResource(R.string.error_title), MaterialTheme.typography.titleLarge)
+    Quiet(failureText(phase.failure))
     // signed in, YouTube trusts the request; then Try again
-    if (phase.failure == Failure.BotCheck) Button(onClick = actions.onSignIn) { Text(stringResource(R.string.sign_in)) }
-    // buttons wrap to a new line at a large font size (§7.3)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = actions.onRetry) { Text(stringResource(R.string.try_again)) }
-        OutlinedButton(onClick = { actions.onEvent(Event.Back) }) { Text(stringResource(R.string.back)) }
-    }
+    val bot = phase.failure == Failure.BotCheck
+    val wide = Modifier.fillMaxWidth()
+    if (bot) Pill(stringResource(R.string.sign_in), actions.onSignIn, wide.padding(top = 12.dp), Kind.Accent)
+    Pill(stringResource(R.string.try_again), actions.onRetry, if (bot) wide else wide.padding(top = 12.dp), if (bot) Kind.Quiet else Kind.Accent)
+    Pill(stringResource(R.string.back), { actions.onEvent(Event.Back) }, kind = Kind.Plain)
 }
 
 @Composable

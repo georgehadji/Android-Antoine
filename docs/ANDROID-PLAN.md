@@ -597,7 +597,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - A hardware keyboard works throughout: Tab order, Enter to submit, Esc for Back, Ctrl+V to paste. Tablets and Chromebooks need this.
 - Accessibility rules are in §7.3.
 
-**Theme:** Material 3 with dynamic colour, light and dark following the system. The desktop has its own themes (`THEMES`); match its accent colour, not its look.
+**Theme:** the desktop's look on Material 3's parts: its accent, light and dark colours, grouped cards, pill buttons and Lucide icons, in the phone's own font. Light and dark follow the system. No dynamic colour. The tokens are in `ui/Theme.kt`, the shared pieces in `ui/Kit.kt`; screens use those, not colours of their own.
 
 **Built in step 6** (`app/ui`):
 - `MainViewModel` runs core's effects. A download is a job the screen follows, not one it owns: Back on the download screen leaves the app and the job goes on.

@@ -2,31 +2,18 @@ package antoine.app.ui
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import antoine.app.R
 
@@ -51,27 +38,28 @@ private val PARTS = listOf(
 fun AboutScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(stringResource(R.string.about), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.about_version, version.orEmpty()))
-            Text(stringResource(R.string.fair_use_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.fair_use))
-            Text(stringResource(R.string.privacy_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.privacy))
-            Text(stringResource(R.string.licences_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            for ((name, licence, url) in PARTS) {
-                Text(buildAnnotatedString {
-                    append("$name · $licence\n")
-                    // start() survives a phone with no browser; Compose's default handler crashes there
-                    withLink(LinkAnnotation.Url(url, link) { start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { append(url) }
-                }, style = MaterialTheme.typography.bodyMedium)
+    Page(stringResource(R.string.about), onClose) {
+        Text(
+            stringResource(R.string.about_version, version.orEmpty()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        for ((title, text) in listOf(R.string.fair_use_title to R.string.fair_use, R.string.privacy_title to R.string.privacy)) {
+            GroupLabel(stringResource(title))
+            Group { Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) }
+        }
+        GroupLabel(stringResource(R.string.licences_title))
+        Group {
+            PARTS.forEachIndexed { index, (name, licence, url) ->
+                // start() survives a phone with no browser
+                Cell(first = index == 0, Modifier.clickable(role = Role.Button) { start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$name · $licence", style = MaterialTheme.typography.bodyMedium)
+                        Text(shortLink(url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+                }
             }
-            OutlinedButton(onClick = onClose) { Text(stringResource(R.string.back)) }
         }
     }
 }

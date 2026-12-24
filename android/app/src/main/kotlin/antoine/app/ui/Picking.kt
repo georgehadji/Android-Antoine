@@ -2,23 +2,27 @@ package antoine.app.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -28,8 +32,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import antoine.app.R
@@ -38,7 +44,10 @@ import antoine.core.clip.parseClip
 import antoine.core.flow.Event
 import antoine.core.flow.FlowState
 import antoine.core.format.formatDuration
+import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
+import antoine.core.ytdlp.PlaylistEntry
+import antoine.core.ytdlp.VideoInfo
 
 /** What the picking screen holds while the user decides; saved with the screen, per link. */
 class PickForm(
@@ -90,120 +99,148 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
     return null
 }
 
-/** The picking screen as list items, so a playlist of 1,000 videos builds only the rows on screen (plan §3.7). */
-fun LazyListScope.picking(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack: () -> Unit) {
+/** What to save. The list scrolls; Back and Download stay in reach above and below it. */
+@Composable
+fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack: () -> Unit) {
     val info = state.info ?: return
-    val entries = info.entries?.takeIf { info.type == "playlist" }
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BackBar(stringResource(R.string.back), onBack)
+        LazyColumn(
+            Modifier.weight(1f).widthIn(max = COLUMN).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
+        ) {
+            val entries = info.entries?.takeIf { info.type == "playlist" }
+            item { Heading(info, entries?.size) }
+            if (entries != null) videos(entries, form)
+            item { Choices(state.choices, form.selected) }
+            if (entries == null) item { ClipFields(form, info.duration) }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            form.problem.value?.let { Problem(it) }
+            Pill(stringResource(R.string.download), onDownload, Modifier.fillMaxWidth(), Kind.Accent, Icons.Download)
+        }
+    }
+}
+
+@Composable
+private fun Heading(info: VideoInfo, count: Int?) {
+    val length = info.duration?.takeIf { count == null }?.let(::formatDuration)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        info.thumbnail?.let { Thumbnail(it, badge = length) }
+        Text(
+            info.title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(top = 10.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite },
+        )
+        // the length is on the picture; without one it goes here
+        val detail = listOfNotNull(
+            count?.let { stringResource(R.string.playlist_count, it) } ?: info.uploader,
+            length.takeIf { info.thumbnail == null },
+        )
+        if (detail.isNotEmpty()) {
+            Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A playlist's videos as list items, so 1,000 of them build only the rows on screen (plan §3.7). */
+private fun LazyListScope.videos(entries: List<PlaylistEntry>, form: PickForm) {
     item {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            info.thumbnail?.let { Thumbnail(it) }
-            Text(info.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            val detail = listOfNotNull(
-                entries?.let { stringResource(R.string.playlist_count, it.size) } ?: info.uploader,
-                info.duration?.takeIf { entries == null }?.let(::formatDuration),
+        val ticked = form.ticked.value
+        val all = ticked.size == entries.size
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.videos_ticked, ticked.size, entries.size),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(start = 16.dp).semantics { heading() },
             )
-            if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+            Pill(stringResource(if (all) R.string.select_none else R.string.select_all), {
+                form.ticked.value = if (all) emptyList() else (1..entries.size).toList()
+                form.problem.value = null
+            }, kind = Kind.Plain)
         }
     }
-    if (entries != null) {
-        item {
-            val ticked = form.ticked.value
-            val all = ticked.size == entries.size
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.videos_ticked, ticked.size, entries.size),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                TextButton(onClick = {
-                    form.ticked.value = if (all) emptyList() else (1..entries.size).toList()
+    items(entries.size) { index ->
+        val number = index + 1
+        val entry = entries[index]
+        val on = number in form.ticked.value
+        Box(Modifier.groupRow(index, entries.size)) {
+            Cell(
+                first = index == 0,
+                Modifier.toggleable(on, role = Role.Checkbox) {
+                    form.ticked.value = if (on) form.ticked.value - number else form.ticked.value + number
                     form.problem.value = null
-                }) { Text(stringResource(if (all) R.string.select_none else R.string.select_all)) }
-            }
-        }
-        items(entries.size) { index ->
-            val number = index + 1
-            val entry = entries[index]
-            val on = number in form.ticked.value
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(on, role = Role.Checkbox) {
-                        form.ticked.value = if (on) form.ticked.value - number else form.ticked.value + number
-                        form.problem.value = null
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                },
             ) {
-                Checkbox(checked = on, onCheckedChange = null)
+                Tick(on)
                 Text(entry.title ?: stringResource(R.string.video_n, number), modifier = Modifier.weight(1f))
-                entry.duration?.let { Text(formatDuration(it), style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-    }
-    item {
-        Column(Modifier.selectableGroup().padding(top = 8.dp)) {
-            for ((kind, label) in listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio)) {
-                val rows = state.choices.withIndex().filter { it.value.kind == kind }
-                if (rows.isEmpty()) continue
-                Text(
-                    stringResource(label),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
-                )
-                for ((index, choice) in rows) {
-                    val on = index == form.selected.intValue
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            // 48 dp touch targets (plan §7.3)
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = on, onClick = { form.selected.intValue = index }, role = Role.RadioButton),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected = on, onClick = null)
-                        Text(choiceLabel(choice), modifier = Modifier.weight(1f))
-                        // the top choice is the best a format offered by name, as on the desktop
-                        if (index == 0 && choice.height != null) Text(stringResource(R.string.best), style = MaterialTheme.typography.labelMedium)
-                    }
+                entry.duration?.let {
+                    Text(formatDuration(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
-    if (entries == null) item { ClipFields(form, info.duration) }
-    item {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            form.problem.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.download)) }
-            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+}
+
+@Composable
+private fun Choices(choices: List<Choice>, selected: MutableIntState) {
+    Column(Modifier.selectableGroup()) {
+        for ((kind, label) in listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio)) {
+            val rows = choices.withIndex().filter { it.value.kind == kind }
+            if (rows.isEmpty()) continue
+            GroupLabel(stringResource(label))
+            Group {
+                for ((index, choice) in rows) {
+                    val on = index == selected.intValue
+                    Cell(
+                        first = index == rows.first().index,
+                        Modifier.selectable(selected = on, onClick = { selected.intValue = index }, role = Role.RadioButton),
+                    ) {
+                        Text(choiceLabel(choice), modifier = Modifier.weight(1f))
+                        // the top choice is the best a format offered by name, as on the desktop
+                        if (index == 0 && choice.height != null) {
+                            Text(
+                                stringResource(R.string.best),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Chosen(on)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun ClipFields(form: PickForm, duration: Double?) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.only_part), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+    Column {
+        GroupLabel(stringResource(R.string.only_part))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
+            Field(
                 value = form.from.value,
-                onValueChange = { form.from.value = it; form.problem.value = null },
-                label = { Text(stringResource(R.string.clip_start)) },
-                placeholder = { Text("0:00") },
-                singleLine = true,
+                onValue = { form.from.value = it; form.problem.value = null },
+                label = stringResource(R.string.clip_start),
+                hint = "0:00",
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            Field(
                 value = form.to.value,
-                onValueChange = { form.to.value = it; form.problem.value = null },
-                label = { Text(stringResource(R.string.clip_end)) },
-                placeholder = { Text(duration?.let(::formatDuration) ?: stringResource(R.string.clip_end_hint)) },
-                singleLine = true,
+                onValue = { form.to.value = it; form.problem.value = null },
+                label = stringResource(R.string.clip_end),
+                hint = duration?.let(::formatDuration) ?: stringResource(R.string.clip_end_hint),
                 modifier = Modifier.weight(1f),
             )
         }
-        Text(stringResource(R.string.clip_note), style = MaterialTheme.typography.bodySmall)
+        GroupNote(stringResource(R.string.clip_note))
     }
 }

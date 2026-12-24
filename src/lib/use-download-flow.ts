@@ -41,7 +41,15 @@ export type Engine = {
   discardInfoJson: typeof discardInfoJson
   loadHistory: typeof loadHistory
   addToHistory: typeof addToHistory
+  /**
+   * How long a cancelled download can be undone. Its info file stays until then, and the abort's reason is
+   * UNDOABLE. Without it a cancel is final.
+   */
+  undoMs?: number
 }
+
+/** The abort reason of a download that may still go on: keep its partial files until the info file is discarded. */
+export const UNDOABLE = 'undoable'
 
 const RECHECK_YTDLP_MS = 24 * 60 * 60 * 1000
 
@@ -73,6 +81,9 @@ export function useDownloadFlow({
   const ensuredAtRef = useRef(0)
   const infoJsonRef = useRef<string | undefined>(undefined)
   const abortRef = useRef<AbortController | undefined>(undefined)
+  type Pick = [index: number, clip?: Clip, items?: number[]]
+  const lastPick = useRef<Pick | undefined>(undefined)
+  const [cancelled, setCancelled] = useState<Pick>()
   const [phase, setPhase] = useState<Phase>(initialUrl ? {name: 'probing', status: 'warming up…'} : {name: 'input'})
 
   const startProbe = useCallback(async (targetUrl: string) => {
@@ -115,24 +126,41 @@ export function useDownloadFlow({
   // quitting mid-run cancels it, so yt-dlp stops and its partials are removed instead of finishing after the UI is gone
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  // every way back to the input screen passes through here, so this is the
-  // one place the probe's info file gets released
-  const resetToInput = useCallback(() => {
+  /** Lets go of the probe's info file, and with it of a cancelled download that could be undone. */
+  const release = useCallback(() => {
     if (infoJsonRef.current) void engine.discardInfoJson(infoJsonRef.current)
     infoJsonRef.current = undefined
+    setCancelled(undefined)
+  }, [engine])
+
+  useEffect(() => {
+    if (!cancelled) return
+    const id = setTimeout(release, engine.undoMs)
+    return () => clearTimeout(id)
+  }, [cancelled, engine, release])
+
+  // every way back to the input screen passes through here, except an undoable cancel, which releases later
+  const resetToInput = useCallback(() => {
+    release()
     setUrl('')
     setUrlInput('')
     setPlatform(undefined)
     setInfo(undefined)
     setChoices([])
     setPhase({name: 'input'})
-  }, [engine])
+  }, [release])
 
   const cancelRun = useCallback(() => {
-    abortRef.current?.abort()
-    resetToInput()
+    if (phase.name === 'downloading' && engine.undoMs) {
+      abortRef.current?.abort(UNDOABLE)
+      setCancelled(lastPick.current)
+      setPhase({name: 'input'})
+    } else {
+      abortRef.current?.abort()
+      resetToInput()
+    }
     setUrlInput(url) // keep the link around so a cancel isn't destructive
-  }, [resetToInput, url])
+  }, [engine, phase.name, resetToInput, url])
 
   // esc/logo/hint all mean "back": cancel the running work, or just clear the screen
   const goBack = phase.name === 'probing' || phase.name === 'downloading' ? cancelRun : resetToInput
@@ -143,6 +171,7 @@ export function useDownloadFlow({
       setPhase({name: 'input', warning: 'that doesn’t look like a link — paste a full url'})
       return
     }
+    release()
     setUrl(trimmed)
     void startProbe(trimmed)
   }
@@ -151,6 +180,8 @@ export function useDownloadFlow({
   const pick = (index: number, clip?: Clip, items?: number[]) => {
     const choice = choices[index]
     if (!choice) return
+    lastPick.current = [index, clip, items]
+    setCancelled(undefined)
     const playlist = info?._type === 'playlist'
     const controller = new AbortController()
     abortRef.current = controller
@@ -200,5 +231,8 @@ export function useDownloadFlow({
     })()
   }
 
-  return {phase, url, urlInput, setUrlInput, history, platform, info, choices, submitUrl, pick, goBack, resetToInput}
+  /** Takes back a cancel, while it still can be: the download goes on from its partial files. */
+  const undoCancel = cancelled && (() => pick(...cancelled))
+
+  return {phase, url, urlInput, setUrlInput, history, platform, info, choices, submitUrl, pick, goBack, resetToInput, undoCancel}
 }

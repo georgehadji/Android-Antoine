@@ -1,4 +1,4 @@
-import type {Engine} from '../../../src/lib/use-download-flow.js'
+import {UNDOABLE, type Engine} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
 
 /**
@@ -20,7 +20,7 @@ function cancellable<T>(signal: AbortSignal | undefined, work: (id: string) => P
   // an 'abort' that already happened fires no event, so never start that run in main
   if (signal?.aborted) return Promise.reject(new Error('Cancelled.'))
   const id = crypto.randomUUID()
-  const cancel = () => window.antoine.cancel(id)
+  const cancel = () => window.antoine.cancel(id, signal?.reason === UNDOABLE)
   signal?.addEventListener('abort', cancel, {once: true})
   return work(id).finally(() => signal?.removeEventListener('abort', cancel))
 }
@@ -60,6 +60,8 @@ export const ipcEngine: Engine = {
   },
 
   loadHistory: () => history,
+
+  undoMs: 10_000,
 
   addToHistory: url => {
     history = [url, ...history.filter(entry => entry !== url)]

@@ -3,7 +3,7 @@ import {isClip, type Clip} from '../../../src/lib/clip.js'
 import {hasSound} from '../../../src/lib/media.js'
 import {isProbablyUrl} from '../../../src/lib/platforms.js'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
-import {isBotCheck, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
+import {isBotCheck, KeepPartials, type DownloadChoice, type DownloadProgress, type VideoInfo} from '../../../src/lib/ytdlp.js'
 import type {FileAction} from '../../../src/plugins/types.js'
 
 /** Pushed to the window while a run is going. */
@@ -63,17 +63,19 @@ function url(value: unknown): string {
  */
 export function createHandlers(deps: Deps) {
   let ytdlp: string | undefined
-  const runs = new Map<string, {controller: AbortController; done: Promise<unknown>}>()
+  const runs = new Map<string, {controller: AbortController; done: Promise<unknown>; keep?: KeepPartials['keep']}>()
   // `videos`: how many a playlist holds; undefined for a single video
-  const probes = new Map<string, {url: string; infoJsonPath: string; choices: DownloadChoice[]; videos?: number}>()
+  // `last`: its latest download; `removePartials`: what a cancelled one left, kept until it goes on or the probe is discarded
+  type Probe = {url: string; infoJsonPath: string; choices: DownloadChoice[]; videos?: number; last?: Promise<unknown>; removePartials?: () => Promise<unknown>}
+  const probes = new Map<string, Probe>()
   const saved = new Set<string>()
 
-  async function track<T>(id: unknown, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  async function track<T>(id: unknown, work: (signal: AbortSignal) => Promise<T>, keep?: KeepPartials['keep']): Promise<T> {
     const key = runId(id)
     if (runs.has(key)) throw new Error('Bad request.')
     const controller = new AbortController()
     const done = work(controller.signal)
-    runs.set(key, {controller, done})
+    runs.set(key, {controller, done, keep})
     try {
       return await done
     } finally {
@@ -107,11 +109,12 @@ export function createHandlers(deps: Deps) {
     )
   }
 
-  function discardProbe(probeId: string) {
+  function discardProbe(probeId: string): Promise<unknown> | undefined {
     const probe = probes.get(probeId)
     if (!probe) return
     probes.delete(probeId)
     void deps.discardInfoJson(probe.infoJsonPath)
+    return probe.removePartials?.()
   }
 
   return {
@@ -166,7 +169,17 @@ export function createHandlers(deps: Deps) {
         sentPart = progress.part
         send({type: 'progress', progress})
       }
-      return track(id, async signal => {
+      const previous = probe.last
+      const keep: KeepPartials['keep'] = remove => {
+        // discarded while yt-dlp was still stopping: nothing can go on from the files any more
+        if (probes.get(String(probeId)) !== probe) return remove()
+        const before = probe.removePartials
+        probe.removePartials = () => Promise.all([before?.(), remove()])
+        return undefined
+      }
+      const run = track(id, async signal => {
+        // an undone cancel: the stopped yt-dlp must have let go of the partial files first
+        await previous?.catch(() => {})
         const cookiesFromBrowser = deps.cookiesFrom()
         const filepath = await deps.downloadWithRefresh(
           {
@@ -191,12 +204,18 @@ export function createHandlers(deps: Deps) {
             onRefresh: () => send({type: 'refresh'}),
           },
           signal,
-        ).catch(error => {
-          throw withSignInHint(error) // a refresh re-extracts, and can meet the same check
-        })
+        )
+          .catch(error => {
+            throw withSignInHint(error) // a refresh re-extracts, and can meet the same check
+          })
+          .finally(() => {
+            if (!signal.aborted) probe.removePartials = undefined // finished, or left for yt-dlp to resume
+          })
         saved.add(filepath)
         return filepath
-      })
+      }, keep)
+      probe.last = run
+      return run
     },
 
     /** The plugin actions that apply to a file this app saved. */
@@ -219,12 +238,15 @@ export function createHandlers(deps: Deps) {
       })
     },
 
-    cancel: (id: unknown) => {
-      if (typeof id === 'string') runs.get(id)?.controller.abort()
+    /** `undoable`: a download keeps its partial files until its probe is downloaded again or discarded. */
+    cancel: (id: unknown, undoable?: unknown) => {
+      if (typeof id !== 'string') return
+      const run = runs.get(id)
+      run?.controller.abort(undoable === true && run.keep ? new KeepPartials(run.keep) : undefined)
     },
 
     discard: (probeId: unknown) => {
-      if (typeof probeId === 'string') discardProbe(probeId)
+      if (typeof probeId === 'string') void discardProbe(probeId)
     },
 
     history: () => deps.loadHistory(),
@@ -243,8 +265,8 @@ export function createHandlers(deps: Deps) {
      */
     abortAll: (capMs = 5_000): Promise<void> => {
       for (const {controller} of runs.values()) controller.abort()
-      for (const probeId of [...probes.keys()]) discardProbe(probeId)
-      const settled = Promise.allSettled([...runs.values()].map(run => run.done))
+      const removed = [...probes.keys()].map(discardProbe)
+      const settled = Promise.allSettled([...removed, ...[...runs.values()].map(run => run.done)])
       return Promise.race([settled, new Promise(resolve => setTimeout(resolve, capMs).unref())]).then(() => {})
     },
   }

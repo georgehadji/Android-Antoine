@@ -10,6 +10,8 @@ export const INVOKE = {
   download: 'antoine:download',
   actions: 'antoine:actions',
   runAction: 'antoine:run-action',
+  show: 'antoine:show',
+  open: 'antoine:open',
   updateReady: 'antoine:update-ready',
   checkForUpdate: 'antoine:check-for-update',
   history: 'antoine:history',
@@ -28,8 +30,6 @@ export const SEND = {
   cancel: 'antoine:cancel',
   discard: 'antoine:discard',
   copy: 'antoine:copy',
-  show: 'antoine:show',
-  open: 'antoine:open',
   drag: 'antoine:drag',
 } as const
 

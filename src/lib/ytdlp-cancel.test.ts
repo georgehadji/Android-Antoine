@@ -29,9 +29,9 @@ const realSpawn = cp.spawn
 cp.spawn = ((cmd: string, args: string[], opts: never) =>
   cmd === 'taskkill' ? realSpawn(cmd, args, opts) : realSpawn(process.execPath, [fake], opts)) as typeof cp.spawn
 syncBuiltinESMExports()
-const {download} = await import('./ytdlp.js')
+const {download, KeepPartials} = await import('./ytdlp.js')
 
-async function cancelMidDownload(mode: 'playlist' | 'single') {
+async function cancelMidDownload(mode: 'playlist' | 'single', reason?: unknown) {
   process.env.CANCEL_MODE = mode
   for (const file of [done, partial, partial + '.part']) fs.rmSync(file, {force: true})
   const controller = new AbortController()
@@ -43,7 +43,7 @@ async function cancelMidDownload(mode: 'playlist' | 'single') {
   const settled = assert.rejects(run, /Download cancelled/)
   while (!fs.existsSync(partial + '.part')) await new Promise(r => setTimeout(r, 25))
   await new Promise(r => setTimeout(r, 200)) // let the parent read the child's last stdout lines first
-  controller.abort()
+  controller.abort(reason)
   // the cancel settles only after cleanup, so an app that quits right away leaves no partials
   await settled
 }
@@ -52,6 +52,14 @@ test('cancelling a playlist run removes the unfinished video but keeps the finis
   await cancelMidDownload('playlist')
   assert.equal(fs.existsSync(done), true, 'the finished video must survive a cancel')
   assert.equal(fs.existsSync(partial + '.part'), false, 'the half-written video should be cleaned up')
+})
+
+test('a cancel that may be undone keeps the partial file until it is told to remove it', async () => {
+  let remove: (() => Promise<unknown>) | undefined
+  await cancelMidDownload('single', new KeepPartials(later => ((remove = later), undefined)))
+  assert.equal(fs.existsSync(partial + '.part'), true)
+  await remove!()
+  assert.equal(fs.existsSync(partial + '.part'), false)
 })
 
 test('cancelling a single-video run still removes everything it wrote', async () => {

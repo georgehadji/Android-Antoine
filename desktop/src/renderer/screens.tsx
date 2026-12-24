@@ -1,8 +1,8 @@
-import {useEffect, useRef, useState} from 'react'
+import {createContext, useContext, useEffect, useRef, useState} from 'react'
 import logoDark from '../../../assets/logo-dark.svg'
 import logoLight from '../../../assets/logo-light.svg'
 import {formatBytes, formatDuration, formatSpeed} from '../../../src/lib/format.js'
-import {parseClip, type Clip} from '../../../src/lib/clip.js'
+import {parseClip, parseTime, type Clip} from '../../../src/lib/clip.js'
 import type {Platform} from '../../../src/lib/platforms.js'
 import type {Phase} from '../../../src/lib/use-download-flow.js'
 import type {DownloadChoice, VideoInfo} from '../../../src/lib/ytdlp.js'
@@ -34,6 +34,10 @@ export function InputScreen(props: {
   warning?: string
   history: string[]
   clipboardLink?: string
+  /** Takes back the download cancelled a moment ago. */
+  onUndo?: () => void
+  /** Something is being dragged over the window. */
+  dropping: boolean
   folderName?: string
   onChangeFolder: () => void
   onOpenSettings: () => void
@@ -49,7 +53,7 @@ export function InputScreen(props: {
         <p className="subhead">Paste a link from YouTube, X, Instagram, TikTok or 1,800+ other sites.</p>
       </div>
       <form
-        className="field"
+        className={props.dropping ? 'field drop' : 'field'}
         onSubmit={event => {
           event.preventDefault()
           if (value.trim()) onSubmit(value)
@@ -59,7 +63,9 @@ export function InputScreen(props: {
         <input
           type="url"
           aria-label="Video link"
-          placeholder="Paste a link"
+          aria-invalid={Boolean(warning)}
+          aria-describedby={warning ? 'link-warning' : undefined}
+          placeholder={props.dropping ? 'Drop the link here' : 'Paste a link'}
           value={value}
           onChange={event => onChange(event.target.value)}
           // a pasted link starts at once; a typed one starts on Enter
@@ -81,8 +87,15 @@ export function InputScreen(props: {
         </datalist>
       </form>
       {warning ? (
-        <p className="warning" role="alert">
+        <p id="link-warning" className="warning" role="alert">
           {sentence(warning)}
+        </p>
+      ) : props.onUndo ? (
+        <p className="undo">
+          Download cancelled
+          <button className="pill small" onClick={props.onUndo}>
+            Undo
+          </button>
         </p>
       ) : clipboardLink && clipboardLink !== value ? (
         <button className="chip" onClick={() => onSubmit(clipboardLink)}>
@@ -123,18 +136,19 @@ export function ProbingScreen({url, status, onCancel}: {url: string; status: str
   const {text, percent} = readStatus(status)
   return (
     <>
-      <p className="site">
-        <Icon name="globe" size={16} />
-        {shortLink(url)}
-      </p>
-      <div className="card probe" aria-hidden="true">
-        <div className="skel thumb" />
+      {/* laid out like the VideoHeader that takes its place */}
+      <div className="video" aria-hidden="true">
+        <div className="thumb skel" />
         <div className="skel-lines">
           <div className="skel line" style={{width: '85%'}} />
           <div className="skel line" style={{width: '60%'}} />
           <div className="skel line" style={{width: '35%', marginTop: 18}} />
         </div>
       </div>
+      <p className="site">
+        <Icon name="globe" size={16} />
+        {shortLink(url)}
+      </p>
       <div className="status">
         <p>{text}</p>
         {percent !== undefined && (
@@ -198,6 +212,9 @@ export function PickingScreen(props: {
   // only a video or its sound has a part to cut; captions don't
   const clippable = (index: number) => !entries && (choices[index]?.kind === 'video' || choices[index]?.kind === 'audio')
   const duration = props.info?.duration
+  // which time is wrong: the one that isn't a time, or both when they don't fit together
+  const isBad = (time: string) => time.trim() !== '' && parseTime(time) === undefined
+  const wrong = (time: string) => clipError !== undefined && (isBad(time) || (!isBad(from) && !isBad(to)))
   const pickAt = (index: number) => {
     if (entries) {
       if (ticked.size === 0) return setClipError('Tick at least one video.')
@@ -227,7 +244,7 @@ export function PickingScreen(props: {
         detail={[entries ? `Playlist · ${entries.length} videos` : (props.info?.uploader ?? ''), props.platform?.label ?? '']}
       />
       {/* one radio group for every format (the radios share a name, so arrow keys cross from Video to Audio) */}
-      <div className="picker-list" role="radiogroup" aria-label="Format">
+      <div className="picker-list">
         {entries && (
           <div role="group" aria-label={`Videos, ${ticked.size} of ${entries.length} ticked`}>
             <div className="group-label playlist-label">
@@ -253,29 +270,31 @@ export function PickingScreen(props: {
             </div>
           </div>
         )}
-        {groups.map(
-          ([label, items]) =>
-            items.length > 0 && (
-              <div key={label} role="group" aria-label={label}>
-                <div className="group-label" aria-hidden="true">
-                  {label}
+        <div role="radiogroup" aria-label="Format">
+          {groups.map(
+            ([label, items]) =>
+              items.length > 0 && (
+                <div key={label} role="group" aria-label={label}>
+                  <div className="group-label" aria-hidden="true">
+                    {label}
+                  </div>
+                  <div className="card choices">
+                    {items.map(({choice, index}) => {
+                      const {name, detail} = splitLabel(choice.label)
+                      return (
+                        <label key={index} className={index === selected ? 'choice selected' : 'choice'} onDoubleClick={() => pickAt(index)}>
+                          <input type="radio" name="format" checked={index === selected} onChange={() => setSelected(index)} autoFocus={index === selected} />
+                          <span className="lbl">{name}</span>
+                          {index === best && <span className="tag">Best</span>}
+                          <span className="fmt">{detail}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
-                <div className="card choices">
-                  {items.map(({choice, index}) => {
-                    const {name, detail} = splitLabel(choice.label)
-                    return (
-                      <label key={index} className={index === selected ? 'choice selected' : 'choice'} onDoubleClick={() => pickAt(index)}>
-                        <input type="radio" name="format" checked={index === selected} onChange={() => setSelected(index)} autoFocus={index === selected} />
-                        <span className="lbl">{name}</span>
-                        {index === best && <span className="tag">Best</span>}
-                        <span className="fmt">{detail}</span>
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
-            ),
-        )}
+              ),
+          )}
+        </div>
       </div>
       {clippable(selected) && (
         <div className="clip" role="group" aria-label="Only part of it">
@@ -283,6 +302,8 @@ export function PickingScreen(props: {
           <label className="field small">
             <input
               aria-label="Start, minutes:seconds"
+              aria-invalid={wrong(from)}
+              aria-describedby={wrong(from) ? 'clip-error' : undefined}
               placeholder="0:00"
               inputMode="numeric"
               value={from}
@@ -293,6 +314,8 @@ export function PickingScreen(props: {
           <label className="field small">
             <input
               aria-label="End, minutes:seconds"
+              aria-invalid={wrong(to)}
+              aria-describedby={wrong(to) ? 'clip-error' : undefined}
               placeholder={duration ? formatDuration(duration) : 'end'}
               inputMode="numeric"
               value={to}
@@ -302,7 +325,7 @@ export function PickingScreen(props: {
         </div>
       )}
       {clipError && (
-        <p className="caption-text hint" role="alert">
+        <p id="clip-error" className="caption-text hint" role="alert">
           {clipError}
         </p>
       )}
@@ -367,36 +390,55 @@ export function DownloadingScreen({info, phase, onCancel}: {info?: VideoInfo; ph
   )
 }
 
+/** Runs what can fail on a saved file, and what to say when it did. */
+function useProblem() {
+  const [problem, setProblem] = useState<string>()
+  const attempt = (work: Promise<void>) => {
+    setProblem(undefined)
+    work.catch((error: Error) => setProblem(error.message))
+  }
+  const said = problem && (
+    <p className="caption-text hint" role="alert">
+      {problem}
+    </p>
+  )
+  return [attempt, said] as const
+}
+
 function FileCard({filepath, className = ''}: {filepath: string; className?: string}) {
   const name = fileName(filepath)
+  const [attempt, problem] = useProblem()
   const icon = /\.(srt|txt)$/i.test(name) ? 'captions' : /\.(mp3|m4a|opus|ogg|wav|flac)$/i.test(name) ? 'music' : 'file-video'
   return (
-    <div
-      className={`card file-card ${className}`}
-      title={filepath}
-      draggable
-      onDragStart={event => {
-        // Windows runs the drag, so Explorer and chat apps get the real file
-        event.preventDefault()
-        window.antoine.startDrag(filepath)
-      }}
-    >
-      <div className="icon-tile" aria-hidden="true">
-        <Icon name={icon} />
+    <>
+      <div
+        className={`card file-card ${className}`}
+        title={filepath}
+        draggable
+        onDragStart={event => {
+          // Windows runs the drag, so Explorer and chat apps get the real file
+          event.preventDefault()
+          window.antoine.startDrag(filepath)
+        }}
+      >
+        <div className="icon-tile" aria-hidden="true">
+          <Icon name={icon} />
+        </div>
+        <div className="file-text">
+          <p className="fname">{name}</p>
+          <p className="where">{folderOf(filepath)}</p>
+        </div>
+        <div className="file-actions">
+          <button className="icon-btn" aria-label={`Open ${name}`} title="Open" onClick={() => attempt(window.antoine.openFile(filepath))}>
+            <Icon name="external-link" />
+          </button>
+          <button className="icon-btn" aria-label={`Show ${name} in folder`} title="Show in folder" onClick={() => attempt(window.antoine.showInFolder(filepath))}>
+            <Icon name="folder" />
+          </button>
+        </div>
       </div>
-      <div className="file-text">
-        <p className="fname">{name}</p>
-        <p className="where">{folderOf(filepath)}</p>
-      </div>
-      <div className="file-actions">
-        <button className="icon-btn" aria-label="Open" title="Open" onClick={() => window.antoine.openFile(filepath)}>
-          <Icon name="external-link" />
-        </button>
-        <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(filepath)}>
-          <Icon name="folder" />
-        </button>
-      </div>
-    </div>
+      {problem}
+    </>
   )
 }
 
@@ -404,24 +446,31 @@ function FileCard({filepath, className = ''}: {filepath: string; className?: str
 function FolderCard({folder, files, noun = 'clips'}: {folder: string; files: readonly string[]; noun?: string}) {
   const name = fileName(folder)
   const count = `${files.length} ${noun}`
+  const [attempt, problem] = useProblem()
   return (
-    <div className="card file-card follow" title={folder} role="group" aria-label={`${count} in “${name}”`}>
-      <div className="icon-tile" aria-hidden="true">
-        <Icon name="folder" />
-      </div>
-      <div className="file-text">
-        <p className="fname">{count}</p>
-        <p className="where">{name}</p>
-      </div>
-      <div className="file-actions">
-        {/* main reveals only files it saved, so this shows the first clip, selected, in its folder */}
-        <button className="icon-btn" aria-label="Show in folder" title="Show in folder" onClick={() => window.antoine.showInFolder(files[0]!)}>
+    <>
+      <div className="card file-card follow" title={folder} role="group" aria-label={`${count} in “${name}”`}>
+        <div className="icon-tile" aria-hidden="true">
           <Icon name="folder" />
-        </button>
+        </div>
+        <div className="file-text">
+          <p className="fname">{count}</p>
+          <p className="where">{name}</p>
+        </div>
+        <div className="file-actions">
+          {/* main reveals only files it saved, so this shows the first clip, selected, in its folder */}
+          <button className="icon-btn" aria-label={`Show ${name} in folder`} title="Show in folder" onClick={() => attempt(window.antoine.showInFolder(files[0]!))}>
+            <Icon name="folder" />
+          </button>
+        </div>
       </div>
-    </div>
+      {problem}
+    </>
   )
 }
+
+/** Tells the app that a file action started (1) or ended (-1), so leaving the screen can ask first. */
+const Working = createContext<(change: 1 | -1) => void>(() => {})
 
 type ActionRun =
   | {state: 'idle'}
@@ -436,7 +485,21 @@ type ActionRun =
 function ActionPanel({action, filepath, ran}: {action: ActionInfo; filepath: string; ran: readonly string[]}) {
   const [run, setRun] = useState<ActionRun>({state: 'idle'})
   const running = run.state === 'running' ? run.id : undefined
-  useEffect(() => (running ? () => window.antoine.cancel(running) : undefined), [running])
+  const onWorking = useContext(Working)
+  useEffect(() => {
+    if (!running) return
+    onWorking(1)
+    return () => {
+      onWorking(-1)
+      window.antoine.cancel(running)
+    }
+    // onWorking only counts, so a new copy of it is no reason to stop the run
+  }, [running])
+  // each state swaps the buttons, so the focused one goes away: the panel keeps the place
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (run.state !== 'idle' && document.activeElement === document.body) panel.current?.focus()
+  }, [run.state])
 
   const start = () => {
     const id = crypto.randomUUID()
@@ -449,6 +512,17 @@ function ActionPanel({action, filepath, ran}: {action: ActionInfo; filepath: str
       )
   }
 
+  return (
+    <div className="panel" ref={panel} tabIndex={-1}>
+      <p className="sr-only" role="status">
+        {run.state === 'done' ? `${action.label}: done. ${run.files.map(fileName).join(', ')}` : ''}
+      </p>
+      <ActionBody action={action} filepath={filepath} ran={ran} run={run} start={start} />
+    </div>
+  )
+}
+
+function ActionBody({action, filepath, ran, run, start}: {action: ActionInfo; filepath: string; ran: readonly string[]; run: ActionRun; start: () => void}) {
   if (run.state === 'done') {
     const [first, ...rest] = run.files
     if (!first) return <p className="caption-text hint">{action.label}: done.</p>
@@ -530,10 +604,10 @@ function FileActions({filepath, ran}: {filepath: string; ran: readonly string[]}
   )
 }
 
-export function DoneScreen(props: {filepath: string; files?: string[]; warning?: string; onAnother: () => void}) {
+export function DoneScreen(props: {filepath: string; files?: string[]; warning?: string; onAnother: () => void; onWorking: (change: 1 | -1) => void}) {
   const {filepath, files, warning, onAnother} = props
   return (
-    <>
+    <Working.Provider value={props.onWorking}>
       <div className="mark ok" aria-hidden="true">
         <Icon name="check" size={32} />
       </div>
@@ -556,7 +630,7 @@ export function DoneScreen(props: {filepath: string; files?: string[]; warning?:
       <button className="pill accent wide" onClick={onAnother} autoFocus>
         Download another
       </button>
-    </>
+    </Working.Provider>
   )
 }
 
@@ -583,6 +657,9 @@ export function ErrorScreen({message, url, version, onRetry}: {message: string; 
       </p>
       {url && <p className="caption-text">{shortLink(url)}</p>}
       <div className="grow" />
+      <p className="sr-only" role="status">
+        {copied ? 'Copied.' : ''}
+      </p>
       <div className="actions center">
         <button className="pill" onClick={copy}>
           <Icon name={copied ? 'check' : 'copy'} size={16} />
@@ -594,6 +671,37 @@ export function ErrorScreen({message, url, version, onRetry}: {message: string; 
         </button>
       </div>
     </>
+  )
+}
+
+/** Asks before leaving the saved file stops what still runs on it. */
+export function StopSheet({onStay, onStop}: {onStay: () => void; onStop: () => void}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const stay = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    ref.current?.showModal()
+    stay.current?.focus() // the safe answer, not the first button
+  }, [])
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby="stop-title" aria-describedby="stop-text" onClose={onStay}>
+      <div className="sheet-body">
+        <h2 id="stop-title" className="title3">
+          Still working on this file
+        </h2>
+        <p id="stop-text" className="path">
+          If you leave now, it stops. The saved file stays.
+        </p>
+        <div className="actions">
+          <span className="grow" />
+          <button className="pill small" onClick={onStop}>
+            Stop and leave
+          </button>
+          <button ref={stay} className="pill accent small" onClick={() => ref.current?.close()}>
+            Keep going
+          </button>
+        </div>
+      </div>
+    </dialog>
   )
 }
 
@@ -612,6 +720,7 @@ export function SettingsSheet(props: {
   const {open, onClose, settings} = props
   const [update, setUpdate] = useState<UpdateCheck | 'checking' | 'error'>()
   const checkForUpdate = () => {
+    if (update === 'checking') return // not `disabled`, which would drop the focus
     setUpdate('checking')
     window.antoine.checkForUpdate().then(setUpdate, () => setUpdate('error'))
   }
@@ -727,7 +836,7 @@ export function SettingsSheet(props: {
               Restart to update
             </button>
           ) : (
-            <button className="pill small" disabled={update === 'checking'} onClick={checkForUpdate}>
+            <button className="pill small" aria-disabled={update === 'checking'} onClick={checkForUpdate}>
               Check now
             </button>
           )}

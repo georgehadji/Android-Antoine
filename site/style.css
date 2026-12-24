@@ -16,6 +16,7 @@
   --muted: #a9a49b;
   --accent: #ff6a2b;      /* the action only: the download button and the picked format */
   --accent-hover: #ff8a57;
+  --focus: #ff6a2b;       /* the focus ring: 3:1 on the background in both themes */
   --on-accent: #141518;   /* text on the accent, in both themes */
   --ok-ink: #7fd18b;
   --scan: rgba(255, 255, 255, 0.025);
@@ -30,6 +31,7 @@
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f4f4f2;
+    --focus: #c2410c;
     --line: #cfd1d6;
     --text: #16171a;
     --muted: #55585f;
@@ -63,7 +65,7 @@ body {
 h1, h2, .btn, .meta, .flow, .lead strong { font-family: var(--mono); font-weight: 400; letter-spacing: 0; font-synthesis: none; }
 
 a { color: var(--text); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -147,7 +149,7 @@ h1 {
   transition: color 120ms var(--ease-out), border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
 .picks input:checked + span { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.picks input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
+.picks input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 3px; }
 .picks input:active + span { transform: translateY(1px); transition-duration: 0ms; }
 
 /* Hover only where there is a real pointer, so it never sticks after a tap. */

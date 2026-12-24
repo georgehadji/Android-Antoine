@@ -5,7 +5,7 @@ import {render, Text} from 'ink'
 import React from 'react'
 import type {Clip} from './clip.js'
 import {fixture} from './fixture-for-test.js'
-import {useDownloadFlow, type Engine, type Phase} from './use-download-flow.js'
+import {UNDOABLE, useDownloadFlow, type Engine, type Phase} from './use-download-flow.js'
 import {buildChoices, type ProbeResult, type VideoInfo} from './ytdlp.js'
 
 // The flow takes its I/O as an Engine, so the whole state machine runs here
@@ -239,6 +239,53 @@ test('yt-dlp is looked up once, then again after a day, so a long-open app gets 
   t.mock.timers.tick(24 * 60 * 60 * 1000 + 1)
   await probeOnce()
   assert.equal(ensured, 2)
+  app.unmount()
+})
+
+test('a cancelled download can be undone, and lets go of its info file once it no longer can', async () => {
+  const seen: {signal?: AbortSignal} = {}
+  const picks: unknown[] = []
+  const hang = hangingDownload(seen)
+  const {flow, log, app} = setup({
+    undoMs: 150,
+    downloadWithRefresh: (opts, handlers, signal) => (picks.push(opts.clip), hang(opts, handlers, signal)),
+  })
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0, {start: 5})
+  await until(() => picks.length === 1)
+  flow().goBack()
+  await until(() => flow().phase.name === 'input')
+  assert.equal(seen.signal?.reason, UNDOABLE)
+  assert.equal(flow().urlInput, URL_IN)
+  assert.deepEqual(log.discarded, [])
+
+  flow().undoCancel!()
+  await until(() => picks.length === 2)
+  assert.equal(flow().phase.name, 'downloading')
+  assert.deepEqual(picks, [{start: 5}, {start: 5}])
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.deepEqual(log.discarded, [], 'an undone cancel must not be cleaned up by its timer')
+
+  flow().goBack()
+  await until(() => log.discarded.length === 1)
+  await until(() => flow().undoCancel === undefined)
+  app.unmount()
+})
+
+test('a new link ends the chance to undo', async () => {
+  const seen: {signal?: AbortSignal} = {}
+  const {flow, log, app} = setup({undoMs: 60_000, downloadWithRefresh: hangingDownload(seen)})
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  flow().pick(0)
+  await until(() => Boolean(seen.signal))
+  flow().goBack()
+  await until(() => flow().undoCancel !== undefined)
+  flow().submitUrl(URL_IN)
+  await until(() => flow().phase.name === 'picking')
+  assert.deepEqual(log.discarded, ['info.json'])
+  assert.equal(flow().undoCancel, undefined)
   app.unmount()
 })
 

@@ -333,6 +333,14 @@ process.on('exit', () => {
   for (const child of activeChildren) child.kill('SIGTERM')
 })
 
+/**
+ * Abort a download with this as the reason to keep its partial files, so it can go on later:
+ * `keep` is handed the function that removes them, and the cancel settles after what it returns.
+ */
+export class KeepPartials {
+  constructor(readonly keep: (remove: () => Promise<unknown>) => Promise<unknown> | undefined) {}
+}
+
 export type DownloadOptions = {
   ytdlp: string
   ffmpegLocation?: string
@@ -447,9 +455,9 @@ export function download(opts: DownloadOptions, handlers: DownloadHandlers, sign
         // cancelled on purpose — don't leave half-written files behind
         // a playlist run has finished videos among its destinations — those stay
         // settle only once they are gone, so a caller that quits right after leaves nothing behind
-        void removePartials(state.destinations.filter(file => !state.filepaths.includes(file))).then(() =>
-          reject(new Error('Download cancelled.')),
-        )
+        const remove = () => removePartials(state.destinations.filter(file => !state.filepaths.includes(file)))
+        const cancelled = () => reject(new Error('Download cancelled.'))
+        void Promise.resolve(signal.reason instanceof KeepPartials ? signal.reason.keep(remove) : remove()).then(cancelled)
         return
       }
       if (stalledAfterMs) {

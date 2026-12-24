@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {Engine} from '../../../src/lib/use-download-flow.js'
-import {BOT_CHECK_MESSAGE, type DownloadOptions} from '../../../src/lib/ytdlp.js'
+import {BOT_CHECK_MESSAGE, KeepPartials, type DownloadOptions} from '../../../src/lib/ytdlp.js'
 import type {FileAction} from '../../../src/plugins/types.js'
 import {createHandlers, isMediaFile, type RunEvent} from './ipc.js'
 
@@ -130,6 +130,38 @@ test('cancel aborts the run it names, and a discarded probe can no longer be dow
   handlers.discard(probeId)
   assert.deepEqual(log.discarded, ['C:/tmp/info.json'])
   await assert.rejects(handlers.download('d2', probeId, 0, noSend), /Bad request/)
+})
+
+test('an undoable cancel keeps the partial files until the probe is discarded, and the next download waits for the last', async () => {
+  const events: string[] = []
+  let runs = 0
+  const {handlers} = setup({
+    downloadWithRefresh: (_opts, _handlers, signal) =>
+      new Promise((_resolve, reject) => {
+        const run = ++runs
+        events.push(`start ${run}`)
+        signal?.addEventListener('abort', () =>
+          setTimeout(() => {
+            events.push(`stopped ${run}`)
+            const remove = async () => void events.push(`removed ${run}`)
+            void Promise.resolve(signal.reason instanceof KeepPartials ? signal.reason.keep(remove) : remove()).then(() => reject(new Error('Download cancelled.')))
+          }, 20),
+        )
+      }),
+  })
+  const {probeId} = await probed(handlers)
+  const first = handlers.download('d1', probeId, 0, noSend)
+  await new Promise(resolve => setTimeout(resolve, 5))
+  handlers.cancel('d1', true)
+  const second = handlers.download('d2', probeId, 0, noSend)
+  await assert.rejects(first, /cancelled/)
+  await new Promise(resolve => setTimeout(resolve, 5))
+  assert.deepEqual(events, ['start 1', 'stopped 1', 'start 2'])
+
+  handlers.cancel('d2', true)
+  handlers.discard(probeId) // before yt-dlp has stopped: removed as soon as it has
+  await assert.rejects(second, /cancelled/)
+  assert.deepEqual(events.slice(3).sort(), ['removed 1', 'removed 2', 'stopped 2'])
 })
 
 test('abortAll stops every run, waits for it to clean up, and releases every info file', async () => {

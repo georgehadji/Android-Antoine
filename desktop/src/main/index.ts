@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {
@@ -127,6 +128,21 @@ function notifySaved(file: string) {
   toast.show()
 }
 
+/** The same for a download that failed; clicking it brings the window, which says why. */
+function notifyFailed(message: string) {
+  if (!win || quitting || win.isFocused() || !Notification.isSupported()) return
+  toast = new Notification({title: 'Couldn’t get that video', body: message.slice(0, 200)})
+  toast.on('click', showWindow)
+  toast.show()
+}
+
+/** A file this app saved, if it is still there; the file actions work on nothing else. */
+function savedFile(file: unknown): string {
+  if (!handlers.wasSaved(file)) throw new Error('Bad request.')
+  if (!fs.existsSync(file)) throw new Error('This file isn’t there any more. It may have been moved or deleted.')
+  return file
+}
+
 function registerIpc() {
   handle(INVOKE.initialUrl, () => urlArgument(process.argv))
   handle(INVOKE.appInfo, () => ({
@@ -154,6 +170,10 @@ function registerIpc() {
       if (icon) fileIcons.set(file, icon)
       notifySaved(file)
       return file
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message !== 'Download cancelled.') notifyFailed(message)
+      throw error
     } finally {
       win?.setProgressBar(-1)
     }
@@ -206,19 +226,17 @@ function registerIpc() {
     const text = (await clipboard.readText()).trim()
     return text.length <= 4096 && isProbablyUrl(text) ? text : undefined
   })
-  listen(SEND.cancel, id => handlers.cancel(id))
+  listen(SEND.cancel, (id, undoable) => handlers.cancel(id, undoable))
   listen(SEND.discard, probeId => handlers.discard(probeId))
   listen(SEND.copy, text => {
     if (typeof text === 'string') void clipboard.writeText(text.slice(0, 20_000))
   })
-  // the file actions work only on files this app saved
-  listen(SEND.show, file => {
-    if (handlers.wasSaved(file)) shell.showItemInFolder(file)
-  })
-  listen(SEND.open, file => {
-    if (!handlers.wasSaved(file)) return
-    if (isMediaFile(file)) void shell.openPath(file)
-    else shell.showItemInFolder(file) // never run what a site managed to save as a program
+  handle(INVOKE.show, (_event, file) => shell.showItemInFolder(savedFile(file)))
+  handle(INVOKE.open, async (_event, name) => {
+    const file = savedFile(name)
+    if (!isMediaFile(file)) return shell.showItemInFolder(file) // never run what a site managed to save as a program
+    const problem = await shell.openPath(file)
+    if (problem) throw new Error(problem)
   })
   listen(SEND.drag, file => {
     // without its icon (getFileIcon failed) the drag still works, just without a picture

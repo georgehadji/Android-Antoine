@@ -37,7 +37,8 @@ const api = {
   /** Run one on that file; resolves with the files it wrote, the one to show first. Status lines read like "transcribing… 42%". */
   runAction: (id: string, actionId: string, file: string, onStatus: (message: string) => void) =>
     withEvents(id, event => event.type === 'status' && onStatus(event.message), () => call<string[]>(INVOKE.runAction, id, actionId, file)),
-  cancel: (id: string) => send(SEND.cancel, id),
+  /** `undoable`: a download keeps its partial files until its probe is downloaded again or discarded. */
+  cancel: (id: string, undoable = false) => send(SEND.cancel, id, undoable),
   discard: (probeId: string) => send(SEND.discard, probeId),
   history: () => call<string[]>(INVOKE.history),
   remember: (url: string) => call<string[]>(INVOKE.remember, url),
@@ -49,8 +50,9 @@ const api = {
   pickFolder: () => call<SettingsReply>(INVOKE.pickFolder),
   clipboardLink: () => call<string | undefined>(INVOKE.clipboardLink),
   copy: (text: string) => send(SEND.copy, text),
-  showInFolder: (file: string) => send(SEND.show, file),
-  openFile: (file: string) => send(SEND.open, file),
+  /** Both reject when the file is gone. */
+  showInFolder: (file: string) => call<void>(INVOKE.show, file),
+  openFile: (file: string) => call<void>(INVOKE.open, file),
   startDrag: (file: string) => send(SEND.drag, file),
   onOpenUrl: (callback: (url: string) => void) => {
     const listener = (_event: IpcRendererEvent, url: string) => callback(url)

@@ -720,7 +720,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 | Languages | English at launch. The build generates `localeConfig`, so Android's per-app language setting works once a translation lands. Counts use `plurals`. Layouts must pass the `en-XA` (long text) and `ar-XB` (right-to-left) pseudolocales |
 | Static checks | Android Lint (security checks included) and detekt fail CI. StrictMode and LeakCanary run in debug builds |
 | Strings | All user text in `strings.xml`; the desktop's sentences are the source for English |
-| Package name | Proposed `io.github.georgehadji.antoine`. **The owner must choose before the first release.** It is permanent, and developer verification registers it |
+| Package name | `io.github.georgehadji.antoine`, chosen by the owner on 2026-12-24. It is permanent, and developer verification registers it |
 | Versioning | `android-vX.Y.Z` tags, like `desktop-vX.Y.Z`, with `-beta.N` for pre-releases. versionCode = `(major×10000 + minor×100 + patch)×10 + ABI digit`: each per-ABI APK gets its own code, and codes only go up |
 | Licence | MIT, with an About screen listing Chaquopy, yt-dlp, QuickJS-NG and ffmpeg (LGPL, with a link to source and configure flags) |
 

@@ -1,0 +1,8 @@
+Fixed:
+- Signing out of YouTube during a download now keeps you signed out.
+- Cancel works while a part of a video downloads, and long parts no longer fail.
+- A resumed download, or a short part of a big video, no longer says there is no space when there is.
+- Try again works on a cancelled download.
+- After a failed check for a new version, Antoine tries again after an hour, not a day.
+
+To hear about the next beta, turn on "Offer beta versions" in Settings.

@@ -1,6 +1,11 @@
 package antoine.app.ui
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,6 +18,7 @@ import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.Waiting
 import antoine.core.Failure
+import antoine.core.SavedFile
 import antoine.core.clip.Clip
 import antoine.core.flow.DownloadRequest
 import antoine.core.flow.Event
@@ -43,7 +49,7 @@ class ScreensTest {
     private var allowed = 0
     private var signIns = 0
     private var settings = 0
-    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ }, { signIns++ }) { settings++ }
+    private val actions = Actions({ events += it }, { input = it }, { retries++ }, { allowed++ }, { signIns++ }, { settings++ })
 
     private val video = Choice(ChoiceKind.Video, listOf("-f", "18"), height = 360, approxBytes = 29e6)
     private val audio = Choice(ChoiceKind.Audio, listOf("-x"))
@@ -68,6 +74,63 @@ class ScreensTest {
         rule.onNodeWithText("Settings").assertDoesNotExist()
         rule.onNodeWithContentDescription("Settings").performClick()
         assertEquals(1, settings)
+    }
+
+    @Test
+    fun goWaitsForALink() {
+        show(FlowState())
+        rule.onNodeWithText("Go").assertIsNotEnabled()
+        rule.onNodeWithText("Paste").assertIsEnabled()
+    }
+
+    @Test
+    fun theStartScreenShowsARunningDownload() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        val running = Job("run", request, "Running one", JobState.Running(waiting = Waiting.Wifi), since = 2)
+        val saved = Job("done", request, "Saved one", JobState.Done(listOf(SavedFile("content://media/external/video/media/1"))), since = 1)
+        val sent = mutableListOf<String>()
+        val jobActions = JobActions(onCancel = { sent += "cancel $it" }, onAllowMobileData = { sent += "allow $it" })
+        rule.setContent {
+            AntoineTheme { Screen(FlowState(), null, false, Actions({}, {}, {}, {}, jobs = jobActions), jobs = listOf(running, saved)) }
+        }
+        rule.onNodeWithText("Running one").performScrollTo().assertExists()
+        rule.onNodeWithText("Use mobile data").performScrollTo().performClick()
+        rule.onNodeWithText("Cancel").performScrollTo().performClick()
+        rule.onNodeWithText("Open").performScrollTo().assertIsEnabled()
+        assertEquals(listOf("allow run", "cancel run"), sent)
+    }
+
+    @Test
+    fun checkingALinkHidesTheToolsOwnWords() {
+        show(FlowState(phase = Phase.Probing("[generic] a: Downloading webpage"), url = "https://a"))
+        rule.onNodeWithText("Looking at the link…").assertExists()
+        rule.onNodeWithText("generic", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aToolsErrorIsPlainWithItsOwnWordsBehindDetails() {
+        show(FlowState(phase = Phase.Error(Failure.Tool("a: HTTP Error 404: Not Found"))))
+        rule.onNodeWithText("There’s no video at this link. It may be private or removed.").assertExists()
+        rule.onNodeWithText("404", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Details").performClick()
+        rule.onNodeWithText("a: HTTP Error 404: Not Found").assertExists()
+    }
+
+    @Test
+    fun signingOutAsksFirst() {
+        var signOuts = 0
+        rule.setContent {
+            AntoineTheme { SettingsScreen(antoine.app.MobileData.Ask, signedIn = true, {}, {}, { signOuts++ }, {}, {}, onClose = {}) }
+        }
+        rule.onNodeWithText("Sign out").performClick()
+        rule.onNodeWithText("Sign out of YouTube?").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(0, signOuts)
+        rule.onNodeWithText("Sign out").performClick()
+        // the dialog's button, over the row of the same name
+        rule.onNode(hasText("Sign out") and hasAnyAncestor(isDialog())).performClick()
+        rule.onNodeWithText("Sign out of YouTube?").assertDoesNotExist()
+        assertEquals(1, signOuts)
     }
 
     @Test
@@ -158,7 +221,7 @@ class ScreensTest {
         )
         val cancelled = mutableListOf<String>()
         val retried = mutableListOf<String>()
-        rule.setContent { AntoineTheme { JobsPane(jobs, { cancelled += it }, { retried += it }) } }
+        rule.setContent { AntoineTheme { JobsPane(jobs, JobActions({ cancelled += it }, { retried += it })) } }
         rule.onNodeWithText("Saved 0 files").assertExists()
         rule.onNodeWithText("Couldn’t connect. Check your connection and try again.").assertExists()
         rule.onNodeWithText("Cancel").performClick()

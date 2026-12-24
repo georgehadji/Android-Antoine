@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -24,7 +25,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +56,8 @@ fun SettingsScreen(
     onBetas: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
+    var signingOut by rememberSaveable { mutableStateOf(false) }
+    if (signingOut) SignOutDialog(onKeep = { signingOut = false }) { signingOut = false; onSignOut() }
     Page(stringResource(R.string.settings), onClose) {
         GroupLabel(stringResource(R.string.mobile_data_title))
         Group(Modifier.selectableGroup()) {
@@ -68,7 +76,7 @@ fun SettingsScreen(
 
         GroupLabel(stringResource(R.string.youtube_account))
         Group {
-            Cell(first = true, Modifier.clickable(role = Role.Button, onClick = if (signedIn) onSignOut else onSignIn)) {
+            Cell(first = true, Modifier.clickable(role = Role.Button, onClick = { if (signedIn) signingOut = true else onSignIn() })) {
                 Text(
                     stringResource(if (signedIn) R.string.sign_out else R.string.sign_in),
                     color = if (signedIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
@@ -92,6 +100,20 @@ fun SettingsScreen(
         }
         GroupNote(stringResource(R.string.report_hint))
     }
+}
+
+/** Signing in again takes a password and often a code, so one stray tap must not undo it. */
+@Composable
+private fun SignOutDialog(onKeep: () -> Unit, onSignOut: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.sign_out_title)) },
+        text = { Text(stringResource(R.string.sign_out_text)) },
+        confirmButton = {
+            TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** A switch that only shows its state; the row takes the tap. */

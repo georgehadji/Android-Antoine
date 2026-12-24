@@ -577,7 +577,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 
 **Screens** follow the desktop's (`desktop/src/renderer/screens.tsx`):
 - **Input:** a link field, a Paste button, and recent links from history.
-- **Probing:** status text.
+- **Probing:** “Looking at the link…”. yt-dlp’s own status lines are not shown: they are written for a terminal.
 - **Picking:**
   - title, thumbnail and length
   - choices grouped as video and audio
@@ -585,11 +585,11 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
   - a checklist of items when it is a playlist
 - **Progress:** reads the job from `JobRepository`.
 - **Done:** saved files with Open and Share. A Transcribe button comes with transcription. Share grants read access to the file's `Uri` explicitly (`FLAG_GRANT_READ_URI_PERMISSION` plus `ClipData`). Android 18 will stop granting it automatically.
-- **Error:** the `Failure` text, with a sign-in button on `BotCheck`.
+- **Error:** the `Failure` text, with a sign-in button on `BotCheck`. yt-dlp’s commonest errors get plain sentences (`ui/Failures.kt`); its own words are behind Details.
 
 **Phone and tablet:**
 - `currentWindowAdaptiveInfo()` gives the window size class.
-- Compact width: one pane.
+- Compact width: one pane. The start screen lists every running job and the last three that ended, so a download never goes out of reach.
 - Medium or expanded: `ListDetailPaneScaffold`, with the flow on the left and the jobs list on the right.
 - The app never locks orientation.
 - Predictive back is on.
@@ -672,7 +672,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - detekt runs in CI and in the release build, and a finding fails both. It is 2.0.0-alpha.7, because the stable 1.23 predates Kotlin 2.5. `android/detekt.yml` fits the defaults to this code: guard clauses with early returns, Compose's long PascalCase functions, and lines up to 150 characters. The few deliberate broad catches carry a `@Suppress` with the reason.
 - The release key exists and `android/release-cert.sha256` pins its certificate. The `android-release` environment holds the key and needs the owner's approval to run. `0.1.0-beta.1` was the first release through it.
 - Private vulnerability reporting is on.
-- The version is set to `0.1.0-beta.4`, versionCode 4. `0.1.0-beta.3` was tagged and built, but not published.
+- The version is set to `0.1.0-beta.5`, versionCode 5. `0.1.0-beta.3` was tagged and built, but not published.
 - A power cut soon after the first start can leave Chaquopy's unpacked files empty, because it doesn't force them to disk. Python then ends the process at every start, with no exception to catch. `YtDlp.start` leaves a marker while Python starts; if the marker is still there next time, it unpacks everything again.
 - Not done yet:
   - registering the package and key for developer verification;

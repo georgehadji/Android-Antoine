@@ -24,6 +24,7 @@
     <string name="link_label">Video link</string>
     <string name="link_hint">Paste a link</string>
     <string name="paste">Paste</string>
+    <string name="paste_empty">Nothing to paste. Copy a video’s link first.</string>
     <string name="go">Go</string>
     <string name="not_a_link">That doesn’t look like a link.</string>
     <string name="recent">Recent</string>
@@ -57,7 +58,20 @@
     <string name="failure_interrupted">The download was interrupted. Try again; it goes on from where it stopped.</string>
     <string name="failure_network">Couldn’t connect. Check your connection and try again.</string>
     <string name="failure_tool">Something went wrong.</string>
+    <!-- plain words for yt-dlp's commonest errors (ui/Failures.kt) -->
+    <string name="failure_unsupported">Antoine can’t download from this page.</string>
+    <string name="failure_gone">There’s no video at this link. It may be private or removed.</string>
+    <string name="failure_country">This video isn’t available in your country.</string>
+    <string name="failure_drm">This video is copy-protected, so it can’t be downloaded.</string>
+    <string name="failure_not_started">This video hasn’t started yet. Try again when it has.</string>
+    <string name="failure_busy">The site is getting too many requests from this network. Wait a while, then try again.</string>
+    <string name="failure_login">The site shows this video only to people who are signed in.</string>
+    <string name="failure_no_video">There’s no video on this page.</string>
+    <string name="failure_site">The site has a problem right now. Try again later.</string>
+    <string name="failure_queue_full">Too many downloads are waiting. Try again when some have finished.</string>
+    <string name="details">Details</string>
     <string name="notifications_off">Notifications are off, so progress and “done” only show here.</string>
+    <string name="notifications_turn_on">Turn on notifications</string>
     <!-- step 7: playlists, clips, sign-in and settings -->
     <string name="videos_ticked">Videos · %1$d of %2$d</string>
     <string name="select_all">Select all</string>
@@ -83,6 +97,8 @@
     <string name="signed_out">Not signed in. Sign in only if YouTube asks you to prove you aren’t a bot.</string>
     <string name="sign_in">Sign in to YouTube</string>
     <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out of YouTube?</string>
+    <string name="sign_out_text">Antoine deletes the sign-in from this phone. Your downloads stay.</string>
     <string name="jobs_title">Downloads</string>
     <string name="no_jobs">Downloads you start show here.</string>
     <string name="cancelled">Cancelled</string>

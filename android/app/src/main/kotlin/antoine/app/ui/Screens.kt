@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -45,6 +46,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import antoine.app.AntoineApp
 import antoine.app.AppGraph
@@ -120,6 +123,7 @@ class Actions(
     val onAllowMobileData: () -> Unit,
     val onSignIn: () -> Unit = {},
     val onSettings: () -> Unit = {},
+    val jobs: JobActions = JobActions(),
 )
 
 /** The one screen: the phase decides what shows, as in the desktop's App.tsx (docs/ANDROID-PLAN.md §3.7). */
@@ -208,11 +212,16 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     }
     // Back while downloading leaves the app and the job goes on; elsewhere it steps back, as Event.Back says
     BackHandler(enabled = state.phase !is Phase.Input && state.phase !is Phase.Downloading) { model.onEvent(Event.Back) }
-    val actions = Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData, signIn) { settings = true }
+    val jobActions = JobActions(
+        onCancel = graph.jobs::cancel,
+        onRetry = { graph.jobs.retry(it); graph.startWork(context) },
+        onAllowMobileData = graph.jobs::allowMobileData,
+    )
+    val actions = Actions(model::onEvent, model::onInput, model::retry, model::allowMobileData, signIn, { settings = true }, jobActions)
     BoxWithConstraints {
         // a medium or wider window (600 dp, Material's breakpoint) has room for the jobs beside the flow
         if (maxWidth < 600.dp) {
-            Screen(state, list.find { it.id == id }, refused, actions)
+            Screen(state, list.find { it.id == id }, refused, actions, jobs = startScreenJobs(list))
         } else {
             Row(Modifier.fillMaxSize()) {
                 Screen(state, list.find { it.id == id }, refused, actions, Modifier.weight(1f))
@@ -220,8 +229,7 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
                 Surface(Modifier.weight(1f).fillMaxHeight()) {
                     JobsPane(
                         list,
-                        onCancel = graph.jobs::cancel,
-                        onRetry = { graph.jobs.retry(it); graph.startWork(context) },
+                        jobActions,
                         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
                     )
                 }
@@ -230,9 +238,16 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     }
 }
 
-/** Stateless, for previews and UI tests. */
+/** Stateless, for previews and UI tests. [jobs] show under the link box; empty where the jobs have a pane of their own. */
 @Composable
-fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions, modifier: Modifier = Modifier) {
+fun Screen(
+    state: FlowState,
+    job: Job?,
+    refused: Boolean,
+    actions: Actions,
+    modifier: Modifier = Modifier,
+    jobs: List<Job> = emptyList(),
+) {
     val res = LocalResources.current
     Surface(modifier.fillMaxSize()) {
         // one phase melts into the next; while it leaves, the old one keeps the state it had
@@ -245,8 +260,8 @@ fun Screen(state: FlowState, job: Job?, refused: Boolean, actions: Actions, modi
             label = "phase",
         ) { shown ->
             when (val phase = shown.phase) {
-                is Phase.Input -> InputPane(shown, phase, actions)
-                is Phase.Probing -> Centred { ProbingPane(shown, phase, actions) }
+                is Phase.Input -> InputPane(shown, phase, jobs, actions)
+                is Phase.Probing -> Centred { ProbingPane(shown, actions) }
                 Phase.Picking -> {
                     val form = rememberPickForm(shown)
                     PickingPane(shown, form, { pickEvent(shown, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
@@ -284,10 +299,12 @@ private fun Quiet(text: String, style: TextStyle = MaterialTheme.typography.body
 }
 
 @Composable
-private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
+private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, actions: Actions) {
+    val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val submit = { actions.onEvent(Event.Submit(state.urlInput)) }
+    val typed = state.urlInput.isNotBlank()
+    val submit = { if (typed) actions.onEvent(Event.Submit(state.urlInput)) }
     Column(
         Modifier
             .fillMaxSize()
@@ -325,11 +342,16 @@ private fun InputPane(state: FlowState, phase: Phase.Input, actions: Actions) {
                 Pill(stringResource(R.string.paste), {
                     scope.launch {
                         val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                        if (text != null) actions.onEvent(Event.Submit(firstUrl(text) ?: text))
+                        if (text.isNullOrBlank()) {
+                            Toast.makeText(context, R.string.paste_empty, Toast.LENGTH_SHORT).show()
+                        } else {
+                            actions.onEvent(Event.Submit(firstUrl(text) ?: text))
+                        }
                     }
                 }, Modifier.weight(1f), icon = Icons.Clipboard)
-                Pill(stringResource(R.string.go), submit, Modifier.weight(1f), Kind.Accent)
+                Pill(stringResource(R.string.go), submit, Modifier.weight(1f), Kind.Accent, enabled = typed)
             }
+            if (jobs.isNotEmpty()) Downloads(jobs, actions.jobs)
             if (state.history.isNotEmpty()) Recent(state.history) { actions.onEvent(Event.Submit(it)) }
         }
     }
@@ -352,7 +374,7 @@ private fun Recent(links: List<String>, onPick: (String) -> Unit) {
 
 /** The shape of what comes next, breathing while the link is looked at. */
 @Composable
-private fun ProbingPane(state: FlowState, phase: Phase.Probing, actions: Actions) {
+private fun ProbingPane(state: FlowState, actions: Actions) {
     val breath by rememberInfiniteTransition(label = "breath")
         .animateFloat(1f, 0.45f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breath")
     val blank = MaterialTheme.colorScheme.secondaryContainer
@@ -361,7 +383,8 @@ private fun ProbingPane(state: FlowState, phase: Phase.Probing, actions: Actions
         Box(Modifier.fillMaxWidth(0.8f).height(18.dp).background(blank, CircleShape))
         Box(Modifier.fillMaxWidth(0.45f).height(14.dp).background(blank, CircleShape))
     }
-    Title(phase.status?.let(::sentence) ?: stringResource(R.string.probing), MaterialTheme.typography.titleMedium)
+    // not the phase's status: those are yt-dlp's own words, for a terminal
+    Title(stringResource(R.string.probing), MaterialTheme.typography.titleMedium)
     Text(
         shortLink(state.url),
         style = MaterialTheme.typography.bodySmall,
@@ -397,11 +420,24 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
         Pill(stringResource(R.string.use_mobile_data), actions.onAllowMobileData, Modifier.fillMaxWidth(), Kind.Accent)
     }
     if (refused) Problem(stringResource(R.string.start_refused))
-    val context = LocalContext.current
-    if (!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-        Quiet(stringResource(R.string.notifications_off), MaterialTheme.typography.bodySmall)
-    }
+    NotificationsOff()
     Pill(stringResource(R.string.cancel), { actions.onEvent(Event.Back) }, Modifier.padding(top = 12.dp))
+}
+
+/** Says that notifications are off, and leads to Android's switch for them. Asked again on the way back from there. */
+@Composable
+private fun NotificationsOff() {
+    val context = LocalContext.current
+    var off by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(context) {
+        off = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    if (!off) return
+    Quiet(stringResource(R.string.notifications_off), MaterialTheme.typography.bodySmall)
+    Pill(stringResource(R.string.notifications_turn_on), {
+        start(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    }, kind = Kind.Plain)
 }
 
 @Composable
@@ -440,22 +476,19 @@ private fun ErrorPane(phase: Phase.Error, actions: Actions) {
     if (bot) Pill(stringResource(R.string.sign_in), actions.onSignIn, wide.padding(top = 12.dp), Kind.Accent)
     Pill(stringResource(R.string.try_again), actions.onRetry, if (bot) wide else wide.padding(top = 12.dp), if (bot) Kind.Quiet else Kind.Accent)
     Pill(stringResource(R.string.back), { actions.onEvent(Event.Back) }, kind = Kind.Plain)
+    toolWords(phase.failure)?.let { Details(it) }
 }
 
+/** The tool's own words, for whoever wants to look further or report it. */
 @Composable
-internal fun failureText(failure: Failure): String = when (failure) {
-    Failure.BotCheck -> stringResource(R.string.failure_bot_check)
-    Failure.ExpiredLink -> stringResource(R.string.failure_expired_link)
-    is Failure.Stalled -> stringResource(R.string.failure_stalled, failure.seconds)
-    Failure.NoSpace -> stringResource(R.string.failure_no_space)
-    Failure.TimeLimit -> stringResource(R.string.failure_time_limit)
-    Failure.Interrupted -> stringResource(R.string.failure_interrupted)
-    is Failure.Network -> stringResource(R.string.failure_network)
-    is Failure.Tool -> failure.message.ifBlank { stringResource(R.string.failure_tool) }
+private fun Details(words: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (open) {
+        SelectionContainer { Quiet(words, MaterialTheme.typography.bodySmall) }
+    } else {
+        Pill(stringResource(R.string.details), { open = true }, kind = Kind.Plain)
+    }
 }
-
-/** The shared flow writes lower-case messages for a terminal; a screen starts them with a capital. */
-fun sentence(text: String) = text.replaceFirstChar { it.uppercase() }
 
 /** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x". */
 fun shortLink(link: String) = link.replaceFirst(Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE), "")
@@ -465,14 +498,14 @@ private fun displayName(context: Context, uri: Uri): String? =
         if (c.moveToFirst()) c.getString(0) else null
     }
 
-private fun open(context: Context, file: SavedFile) {
+internal fun open(context: Context, file: SavedFile) {
     val uri = Uri.parse(file.location)
     val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, context.contentResolver.getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     start(context, view)
 }
 
 /** Read access is granted by hand, with ClipData too: Android 18 stops granting it for EXTRA_STREAM (plan §3.7). */
-private fun share(context: Context, file: SavedFile) {
+internal fun share(context: Context, file: SavedFile) {
     val uri = Uri.parse(file.location)
     val send = Intent(Intent.ACTION_SEND)
         .setType(context.contentResolver.getType(uri) ?: "*/*")

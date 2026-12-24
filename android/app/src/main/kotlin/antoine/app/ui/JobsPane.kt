@@ -3,8 +3,10 @@ package antoine.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -13,8 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -25,30 +29,75 @@ import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.R
 import antoine.app.Waiting
+import antoine.app.finished
 import antoine.core.format.formatBytes
+
+/** What a job's card can ask for, by the job's id. */
+class JobActions(
+    val onCancel: (String) -> Unit = {},
+    val onRetry: (String) -> Unit = {},
+    val onAllowMobileData: (String) -> Unit = {},
+)
+
+private const val ENDED_SHOWN = 3
+
+/** The start screen's jobs on a phone: all that run or wait, then the last few that ended. A cancelled one is no news. */
+internal fun startScreenJobs(jobs: List<Job>): List<Job> {
+    val (ended, active) = jobs.sortedByDescending { it.since }.partition { it.state.finished }
+    return active + ended.filter { it.state !is JobState.Cancelled }.take(ENDED_SHOWN)
+}
 
 /** Every job, newest first, beside the flow on a wide window (docs/ANDROID-PLAN.md §3.7). */
 @Composable
-fun JobsPane(jobs: List<Job>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, modifier: Modifier = Modifier) {
+fun JobsPane(jobs: List<Job>, actions: JobActions, modifier: Modifier = Modifier) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     LazyColumn(modifier, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.jobs_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }
         if (jobs.isEmpty()) item { Text(stringResource(R.string.no_jobs), style = MaterialTheme.typography.bodyMedium, color = quiet) }
         items(jobs.sortedByDescending { it.since }, key = { it.id }) { job ->
-            Group(Modifier.animateItem()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(job.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    JobStatus(job.state, quiet)
-                    when (job.state) {
-                        is JobState.Queued, is JobState.Running -> Pill(stringResource(R.string.cancel), { onCancel(job.id) })
-                        is JobState.Failed, is JobState.Cancelled -> Pill(stringResource(R.string.try_again), { onRetry(job.id) })
-                        is JobState.Done -> Unit
+            JobCard(job, actions, Modifier.animateItem())
+        }
+        // the last card scrolls clear of the gesture bar
+        item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing)) }
+    }
+}
+
+/** The jobs in a plain column, for a screen that scrolls as a whole. */
+@Composable
+internal fun Downloads(jobs: List<Job>, actions: JobActions) {
+    Column(Modifier.fillMaxWidth()) {
+        GroupLabel(stringResource(R.string.jobs_title))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (job in jobs) key(job.id) { JobCard(job, actions) }
+        }
+    }
+}
+
+/** One job: its title, how it is going, and what can be done about it. */
+@Composable
+internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Group(modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(job.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            JobStatus(job.state, MaterialTheme.colorScheme.onSurfaceVariant)
+            when (val state = job.state) {
+                is JobState.Queued, is JobState.Running -> {
+                    if ((state as? JobState.Running)?.waiting == Waiting.Wifi) {
+                        Pill(stringResource(R.string.use_mobile_data), { actions.onAllowMobileData(job.id) }, kind = Kind.Accent)
+                    }
+                    Pill(stringResource(R.string.cancel), { actions.onCancel(job.id) })
+                }
+                is JobState.Failed, is JobState.Cancelled -> Pill(stringResource(R.string.try_again), { actions.onRetry(job.id) })
+                // a playlist's files are in the folder; one card can't offer them all
+                is JobState.Done -> state.files.singleOrNull()?.let { file ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f))
+                        Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share)
                     }
                 }
             }
         }
-        // the last card scrolls clear of the gesture bar
-        item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing)) }
     }
 }
 

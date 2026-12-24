@@ -61,7 +61,14 @@ enum class Kind { Accent, Quiet, Plain }
 
 /** A pill button. It sinks a little under the finger. */
 @Composable
-fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Kind = Kind.Quiet, icon: ImageVector? = null) {
+fun Pill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: Kind = Kind.Quiet,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -73,6 +80,7 @@ fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind:
     }
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = if (kind == Kind.Plain) 48.dp else 52.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),

@@ -88,6 +88,13 @@ class ScreensTest {
     }
 
     @Test
+    fun aDownloadWithoutItsFirstByteSaysItIsStarting() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        show(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), Job("1", request, "A video", JobState.Running(), since = 0))
+        rule.onNodeWithText("Starting…").assertExists()
+    }
+
+    @Test
     fun anErrorSaysWhyAndRetries() {
         show(FlowState(phase = Phase.Error(Failure.BotCheck)))
         rule.onNodeWithText("Couldn’t get that video").assertExists()

@@ -96,7 +96,17 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
     }
 
     private fun start(): PyObject {
-        if (!Python.isStarted()) Python.start(AndroidPlatform(context))
+        // Python ends the process, with no exception to catch, when its unpacked library is damaged: a power cut soon
+        // after the first start can do that, and then the app would die at every start. The marker outlives such a
+        // start, and the next one unpacks everything again
+        val starting = File(context.filesDir, "python-starting")
+        if (!Python.isStarted()) {
+            if (!starting.createNewFile()) {
+                File(context.filesDir, "chaquopy").deleteRecursively()
+                File(context.filesDir, BUNDLED).delete()
+            }
+            Python.start(AndroidPlatform(context))
+        }
         val py = Python.getInstance()
         val bundled = bundledYtDlp()
         // the newest copy wins, but a download is used only once it imports and builds a YoutubeDL
@@ -111,7 +121,7 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
         // ffmpeg checks certificates against this file too (plan §3.2); its child processes inherit the variable
         val certificates = py.getModule("certifi").callAttr("where").toString()
         py.getModule("os")["environ"]!!.callAttr("__setitem__", "SSL_CERT_FILE", certificates)
-        return py.getModule("antoine_bridge")
+        return py.getModule("antoine_bridge").also { starting.delete() }
     }
 
     /** The smoke check: false, with no trace of [file] left in Python, when yt-dlp from it doesn't import or start. */
@@ -136,7 +146,7 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
 
     /** The APK's yt-dlp, copied out once per install or update: Python imports it from a file. */
     private fun bundledYtDlp(): File {
-        val file = File(context.filesDir, "yt-dlp-bundled")
+        val file = File(context.filesDir, BUNDLED)
         val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
         if (!file.exists() || file.lastModified() < installed) {
             val temp = File(file.path + ".tmp")
@@ -148,6 +158,7 @@ class YtDlp(private val context: Context, private val workDir: File) : MediaSour
 }
 
 private const val TAG = "Antoine"
+private const val BUNDLED = "yt-dlp-bundled"
 
 /** What Python calls back with each event. A plain public class, so Chaquopy can see its method. */
 class EventSink(private val onEvent: (String) -> Unit) {

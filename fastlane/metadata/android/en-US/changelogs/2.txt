@@ -1,0 +1,7 @@
+A new design, the same as the desktop app's: clearer screens, larger titles, and proper light and dark looks.
+
+Back and Download now stay in reach while you choose a format, and a download shows a large percentage.
+
+Fixed: if the phone lost power soon after the first start, the app could stop opening.
+
+To hear about the next beta, turn on "Offer beta versions" in Settings.

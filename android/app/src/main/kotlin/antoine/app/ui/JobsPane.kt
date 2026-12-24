@@ -82,6 +82,7 @@ internal fun runningText(state: JobState.Running): String {
         state.waiting == Waiting.Network -> stringResource(R.string.waiting_network)
         state.waiting == Waiting.Wifi -> stringResource(R.string.waiting_wifi)
         state.step != null -> stringResource(R.string.processing, state.step)
+        state.downloaded <= 0 -> stringResource(R.string.starting)
         total != null && total > 0 ->
             stringResource(R.string.downloaded_of, formatBytes(state.downloaded.toDouble()), formatBytes(total.toDouble()))
         else -> stringResource(R.string.downloaded, formatBytes(state.downloaded.toDouble()))

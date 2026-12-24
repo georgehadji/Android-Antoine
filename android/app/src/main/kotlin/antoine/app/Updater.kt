@@ -128,7 +128,7 @@ class Updater(
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             // the user said yes in the app; Android 12+ then skips its own dialog once we installed the app before
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(userAction(Build.MANUFACTURER))
         }
         val id = installer.createSession(params)
         try {
@@ -204,6 +204,14 @@ class Updater(
         const val RELEASES = "https://api.github.com/repos/georgehadji/Android-Antoine/releases?per_page=30"
         private const val TAG_PREFIX = "android-v"
         private const val CHECKED = "checked"
+
+        /** Xiaomi's Android (also on Redmi and POCO) refuses an install that skips the dialog: "Permission denied". */
+        internal fun userAction(manufacturer: String): Int =
+            if (manufacturer.equals("Xiaomi", ignoreCase = true)) {
+                PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+            } else {
+                PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+            }
         private const val OFFER = "offer"
         private val DAY = 1.days.inWholeMilliseconds
         private val HOUR = 1.hours.inWholeMilliseconds

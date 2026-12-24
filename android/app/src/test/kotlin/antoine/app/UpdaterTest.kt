@@ -1,7 +1,9 @@
 package antoine.app
 
+import android.content.pm.PackageInstaller.SessionParams
 import antoine.app.Updater.Companion.compareVersions
 import antoine.app.Updater.Companion.pick
+import antoine.app.Updater.Companion.userAction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -33,6 +35,12 @@ class UpdaterTest {
         assertEquals("0.1.1", update.version)
         assertEquals("https://x/android-v0.1.1/arm64.apk", update.apk)
         assertEquals("https://x/android-v0.1.1/SHA256SUMS", update.sums)
+    }
+
+    @Test
+    fun `an update skips Android's dialog, except on Xiaomi's phones, which refuse that`() {
+        assertEquals(SessionParams.USER_ACTION_NOT_REQUIRED, userAction("Google"))
+        assertEquals(SessionParams.USER_ACTION_REQUIRED, userAction("Xiaomi"))
     }
 
     @Test

@@ -13,12 +13,12 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        // the plan's proposal (§4); the owner picks the final name before the first release
+        // permanent: Android knows an installed app by this name (§4)
         applicationId = "io.github.georgehadji.antoine"
         minSdk = 29
         targetSdk = 37
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "0.1.0-beta.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

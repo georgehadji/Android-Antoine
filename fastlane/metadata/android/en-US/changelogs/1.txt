@@ -1,1 +1,3 @@
 The first beta: videos, mp3s, playlists, clips and YouTube sign-in.
+
+To hear about the next beta, turn on "Offer beta versions" in Settings.

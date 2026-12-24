@@ -668,9 +668,10 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Gradle dependency verification: `android/gradle/verification-metadata.xml` pins a SHA-256 for every dependency and plugin. A changed hash fails the build. aapt2 differs by OS, so the Linux jar's hash, taken from Google Maven, sits beside the Windows one.
 - CI compiles the instrumented tests too. One had stopped compiling and nothing noticed.
 - detekt runs in CI and in the release build, and a finding fails both. It is 2.0.0-alpha.7, because the stable 1.23 predates Kotlin 2.5. `android/detekt.yml` fits the defaults to this code: guard clauses with early returns, Compose's long PascalCase functions, and lines up to 150 characters. The few deliberate broad catches carry a `@Suppress` with the reason.
+- The release key exists and `android/release-cert.sha256` pins its certificate. The `android-release` environment holds the key and needs the owner's approval to run. No release has gone through it yet.
+- Private vulnerability reporting is on.
+- The version is set to `0.1.0-beta.1`, versionCode 1.
 - Not done yet:
-  - the release key, its certificate pin and the `android-release` environment;
-  - private vulnerability reporting, which is off on GitHub;
   - registering the package and key for developer verification;
   - the CycloneDX list, the nightly device matrix and canary, and a MobSF scan;
   - screenshots for the store metadata.
@@ -721,7 +722,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 | Static checks | Android Lint (security checks included) and detekt fail CI. StrictMode and LeakCanary run in debug builds |
 | Strings | All user text in `strings.xml`; the desktop's sentences are the source for English |
 | Package name | `io.github.georgehadji.antoine`, chosen by the owner on 2026-12-24. It is permanent, and developer verification registers it |
-| Versioning | `android-vX.Y.Z` tags, like `desktop-vX.Y.Z`, with `-beta.N` for pre-releases. versionCode = `(major×10000 + minor×100 + patch)×10 + ABI digit`: each per-ABI APK gets its own code, and codes only go up |
+| Versioning | `android-vX.Y.Z` tags, like `desktop-vX.Y.Z`, with `-beta.N` for pre-releases. versionCode is a plain counter that goes up by one with every release, betas included, and both ABIs share it. A code computed from X.Y.Z would give a beta and its final release the same number |
 | Licence | MIT, with an About screen listing Chaquopy, yt-dlp, QuickJS-NG and ffmpeg (LGPL, with a link to source and configure flags) |
 
 ---

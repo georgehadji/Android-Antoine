@@ -29,6 +29,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /** A newer release. [apk] is null when another installer (Obtainium, an F-Droid client) keeps the app up to date. */
@@ -64,7 +65,7 @@ class Updater(
         offer.value = null
     }
 
-    /** Blocking: call it off the main thread. Offline or refused, the next try is tomorrow. */
+    /** Blocking: call it off the main thread. Offline or refused, the next try is the first start an hour or more later. */
     fun checkIfDue() {
         if (now() - prefs.getLong(CHECKED, 0) < DAY) return
         prefs.edit().putLong(CHECKED, now()).apply()
@@ -72,6 +73,8 @@ class Updater(
             pick(String(fetch(api, SMALL)), installed.versionName.orEmpty(), betas(), Build.SUPPORTED_ABIS.first())
         } catch (e: IOException) {
             Log.w(AntoineApp.TAG, "the update check failed", e)
+            // GitHub allows 60 requests an hour from one address, and a mobile network shares one between many phones
+            prefs.edit().putLong(CHECKED, now() - DAY + HOUR).apply()
             return
         } catch (e: SerializationException) {
             Log.w(AntoineApp.TAG, "the releases list did not parse", e)
@@ -202,6 +205,7 @@ class Updater(
         private const val CHECKED = "checked"
         private const val OFFER = "offer"
         private val DAY = 1.days.inWholeMilliseconds
+        private val HOUR = 1.hours.inWholeMilliseconds
         private val TIMEOUT = 30.seconds.inWholeMilliseconds.toInt()
         private const val SMALL = 1 shl 20
         private const val APK_MAX = 100 shl 20

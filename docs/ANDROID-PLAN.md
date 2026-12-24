@@ -898,7 +898,7 @@ Nothing is sent anywhere unless the user sends it.
   - The updater offers betas only to users who turn that on.
   - Every stable release is a beta first, for at least 3 days.
 - **In-app updater:**
-  - It reads the GitHub releases API at most once a day.
+  - It reads the GitHub releases API at most once a day. After a failed check it tries again at the first start an hour or more later: GitHub allows 60 anonymous requests an hour from one address, and a mobile network shares one between many phones.
   - DownloadManager fetches the APK for the device's ABI.
   - Before offering it, the app checks three things: the SHA-256 from the release's sums file, that the signer is the installed app's signer, and that the versionCode is higher.
   - It installs through a `PackageInstaller` session. The first time, the user must allow "install unknown apps". On Android 12+, an app that updates itself and declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION` needs no system dialog after that ([SessionParams](https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.SessionParams)). The app still asks before each update.

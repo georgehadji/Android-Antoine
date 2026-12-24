@@ -657,6 +657,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 **Built in step 10 so far** (§7.5):
 - One APK per ABI. Release sizes: 22.6 MB for arm64-v8a and 23.0 MB for x86_64, inside the 30 MB budget. `android/scripts/size-budget.sh` checks it in CI.
 - Two clean local builds of the same commit gave byte-identical unsigned APKs.
+- On GitHub, the first try at a beta release failed that check: two machines listed the entries of Chaquopy's `build.json` in a different order. The build now sorts them (`ytdlp/build.gradle.kts`).
 - Lint runs in CI and passes. It found two crashes on Android 10–12: `InputStream.readNBytes` needs API 33, and the thumbnails and the yt-dlp updater used it. `core`'s `readAtMost` replaces it.
 - The download notification opened `DebugActivity`, which release builds don't have, so a tap did nothing. It opens `MainActivity` now, and `DebugActivity` lives in `src/debug`.
 - `ci.yml` has an `android` job: the fixtures, the bridge's pytest, unit tests, Lint and the size budget.

@@ -69,7 +69,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -322,8 +321,7 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val typed = state.urlInput.isNotBlank()
-    // a phone on its side: Paste and Go have to fit without scrolling (480 dp is Material's compact height)
-    val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
+    val low = lowWindow()
     val submit = { if (typed) actions.onEvent(Event.Submit(state.urlInput)) }
     Column(
         Modifier
@@ -364,6 +362,7 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
             )
             if (phase.warning != null) Problem(stringResource(R.string.not_a_link))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // the next step is the blue one: Paste for an empty box, then Go
                 Pill(stringResource(R.string.paste), {
                     scope.launch {
                         val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
@@ -373,7 +372,7 @@ private fun InputPane(state: FlowState, phase: Phase.Input, jobs: List<Job>, act
                             actions.onEvent(Event.Submit(firstUrl(text) ?: text))
                         }
                     }
-                }, Modifier.weight(1f), icon = Icons.Clipboard)
+                }, Modifier.weight(1f), if (typed) Kind.Quiet else Kind.Accent, Icons.Clipboard)
                 Pill(stringResource(R.string.go), submit, Modifier.weight(1f), Kind.Accent, enabled = typed)
             }
             if (jobs.isNotEmpty()) Downloads(jobs, actions.jobs)
@@ -453,13 +452,26 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
 @Composable
 private fun DonePane(phase: Phase.Done, actions: Actions) {
     val context = LocalContext.current
-    val audio = phase.files.firstOrNull()?.location?.contains("/audio/") == true
+    val audio = phase.files.firstOrNull()?.isAudio == true
     Mark(Icons.Check, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
     Title(stringResource(R.string.done_title))
     Quiet(stringResource(if (audio) R.string.done_where_audio else R.string.done_where_video))
-    for (file in phase.files) {
-        val uri = Uri.parse(file.location)
-        val name by produceState(uri.lastPathSegment.orEmpty(), uri) { withContext(Dispatchers.IO) { displayName(context, uri) }?.let { value = it } }
+    phase.warning?.let {
+        Problem(stringResource(R.string.some_failed))
+        Details(toolWords(it) ?: failureText(it))
+    }
+    val file = phase.files.singleOrNull()
+    if (file == null) {
+        Group(Modifier.padding(top = 8.dp)) {
+            phase.files.forEachIndexed { index, one ->
+                val name = fileName(one)
+                FileCell(one.isAudio, name, onOpen = { open(context, one) }, onShare = { share(context, one) }, first = index == 0) {
+                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    } else {
+        val name = fileName(file)
         Group(Modifier.padding(top = 8.dp)) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -475,10 +487,6 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
                 Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share, about = name)
             }
         }
-    }
-    phase.warning?.let {
-        Problem(stringResource(R.string.some_failed))
-        Details(toolWords(it) ?: failureText(it))
     }
     Pill(stringResource(R.string.another), { actions.onEvent(Event.Back) }, kind = Kind.Plain)
 }
@@ -511,10 +519,22 @@ private fun Details(words: String) {
 /** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x". */
 fun shortLink(link: String) = link.replaceFirst(Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE), "")
 
-private fun displayName(context: Context, uri: Uri): String? =
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0) else null
+internal val SavedFile.isAudio get() = "/audio/" in location
+
+/** The file's name as Android shows it; its number until that is known. */
+@Composable
+private fun fileName(file: SavedFile): String {
+    val context = LocalContext.current
+    val uri = Uri.parse(file.location)
+    val name by produceState(uri.lastPathSegment.orEmpty(), uri) {
+        withContext(Dispatchers.IO) {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }?.let { value = it }
     }
+    return name
+}
 
 internal fun open(context: Context, file: SavedFile) {
     val uri = Uri.parse(file.location)

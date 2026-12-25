@@ -3,15 +3,22 @@ package antoine.app.ui
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -31,6 +38,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.Quality
@@ -115,9 +124,9 @@ class ScreensTest {
         rule.onNodeWithText("Running one").performScrollTo().assertExists()
         rule.onNodeWithText("Use mobile data").performScrollTo().performClick()
         rule.onNodeWithText("Cancel").performScrollTo().performClick()
-        rule.onNodeWithText("Open").performScrollTo().assertIsEnabled()
+        rule.onNodeWithText("Saved one").performScrollTo().assertHasClickAction()
         // a screen reader says which download a button is for
-        rule.onNodeWithContentDescription("Open, Saved one").assertExists()
+        rule.onNodeWithContentDescription("Share, Saved one").assertExists()
         rule.onNodeWithContentDescription("Cancel, Running one").assertExists()
         assertEquals(listOf("allow run", "cancel run"), sent)
     }
@@ -127,8 +136,37 @@ class ScreensTest {
         val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
         val gone = SavedFile("content://media/external_primary/downloads/999999999")
         rule.setContent { AntoineTheme { JobCard(Job("a", request, "One", JobState.Done(listOf(gone)), since = 1), JobActions()) } }
-        rule.onNodeWithText("Open").performClick().assertIsDisplayed()
-        rule.onNodeWithText("Share").performClick()
+        rule.onNodeWithText("One").performClick().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Share, One").performClick()
+    }
+
+    @Test
+    fun aSavedPlaylistIsOneListWithoutBigButtons() {
+        show(FlowState(phase = Phase.Done(listOf(SavedFile("content://a/1"), SavedFile("content://a/2")))))
+        rule.onNodeWithText("Open").assertDoesNotExist()
+        rule.onNodeWithText("2").performScrollTo().assertHasClickAction()
+        rule.onNodeWithContentDescription("Share, 1").assertExists()
+    }
+
+    @Test
+    fun aPhoneOnItsSideShowsTheTitleAndAChoiceBesideThePicture() {
+        val info = VideoInfo(title = "One", duration = 60.0, thumbnail = "http://127.0.0.1:1/none.jpg")
+        val low = object : WindowInfo {
+            override val isWindowFocused = true
+            override val containerDpSize = DpSize(800.dp, 400.dp)
+        }
+        rule.setContent {
+            AntoineTheme {
+                CompositionLocalProvider(LocalWindowInfo provides low) {
+                    Box(Modifier.size(400.dp, 340.dp)) {
+                        val state = FlowState(phase = Phase.Picking, url = "https://a", info = info, choices = listOf(video, audio))
+                        PickingPane(state, rememberPickForm(state, Quality.Best), {}, {})
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("One").assertIsDisplayed()
+        rule.onNodeWithText("360p", substring = true).assertIsDisplayed()
     }
 
     @Test

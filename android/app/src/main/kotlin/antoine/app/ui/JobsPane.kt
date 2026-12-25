@@ -3,7 +3,6 @@ package antoine.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,10 +76,19 @@ internal fun Downloads(jobs: List<Job>, actions: JobActions) {
 @Composable
 internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val file = (job.state as? JobState.Done)?.files?.singleOrNull()
     Group(modifier) {
+        if (file != null) {
+            FileCell(file.isAudio, job.title, onOpen = { open(context, file) }, onShare = { share(context, file) }) {
+                JobTitle(job)
+                JobStatus(job.state, quiet)
+            }
+            return@Group
+        }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(job.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            JobStatus(job.state, MaterialTheme.colorScheme.onSurfaceVariant)
+            JobTitle(job)
+            JobStatus(job.state, quiet)
             when (val state = job.state) {
                 is JobState.Queued, is JobState.Running -> {
                     if ((state as? JobState.Running)?.waiting == Waiting.Wifi) {
@@ -90,16 +98,14 @@ internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifie
                 }
                 is JobState.Failed, is JobState.Cancelled -> Pill(stringResource(R.string.try_again), { actions.onRetry(job.id) }, about = job.title)
                 // a playlist's files are in the folder; one card can't offer them all
-                is JobState.Done -> state.files.singleOrNull()?.let { file ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Pill(stringResource(R.string.open), { open(context, file) }, Modifier.weight(1f), about = job.title)
-                        Pill(stringResource(R.string.share), { share(context, file) }, Modifier.weight(1f), icon = Icons.Share, about = job.title)
-                    }
-                }
+                is JobState.Done -> Unit
             }
         }
     }
 }
+
+@Composable
+private fun JobTitle(job: Job) = Text(job.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun JobStatus(state: JobState, quiet: Color) {

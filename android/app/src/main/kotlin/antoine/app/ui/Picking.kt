@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -161,12 +162,28 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
 @Composable
 private fun Heading(info: VideoInfo, count: Int?) {
     val length = info.duration?.takeIf { count == null }?.let(::formatDuration)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        info.thumbnail?.let { Thumbnail(it, badge = length) }
+    // in a low window a picture of full width would hide the title and every choice
+    val picture = info.thumbnail
+    if (picture != null && lowWindow()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(160.dp)) { Thumbnail(picture, badge = length) }
+            HeadingText(info, count, length, Modifier.weight(1f))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            picture?.let { Thumbnail(it, badge = length) }
+            HeadingText(info, count, length)
+        }
+    }
+}
+
+@Composable
+private fun HeadingText(info: VideoInfo, count: Int?, length: String?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             info.title,
             style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(top = 10.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
         )
         // the length is on the picture; without one it goes here
         val detail = listOfNotNull(

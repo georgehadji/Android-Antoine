@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import antoine.app.R
 
 /** The pieces every screen is built from: Apple's grouped lists, pill buttons and quiet fields. */
 
@@ -65,6 +70,10 @@ internal val CardShape = RoundedCornerShape(CARD)
 /** The size of an icon beside text: [size] dp, and larger when the user has larger text. */
 @Composable
 fun Modifier.iconSize(size: Int): Modifier = size(with(LocalDensity.current) { size.sp.toDp() })
+
+/** A phone on its side: what matters has to fit without scrolling (480 dp is Material's compact height). */
+@Composable
+internal fun lowWindow(): Boolean = LocalWindowInfo.current.containerDpSize.height < 480.dp
 
 enum class Kind { Accent, Quiet, Plain }
 
@@ -183,6 +192,27 @@ fun LinkCell(text: String, first: Boolean, onClick: () -> Unit) {
 /** At the end of a row that opens something. */
 @Composable
 fun Chevron() = Icon(Icons.Forward, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.iconSize(18))
+
+/** A saved file: a tap opens it, and Share is at the end. [about]: its name, for a screen reader. */
+@Composable
+fun FileCell(
+    audio: Boolean,
+    about: String,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    first: Boolean = true,
+    text: @Composable ColumnScope.() -> Unit,
+) {
+    val blue = MaterialTheme.colorScheme.primary
+    Cell(first, Modifier.clickable(onClickLabel = stringResource(R.string.open), role = Role.Button, onClick = onOpen)) {
+        Icon(if (audio) Icons.Music else Icons.Film, contentDescription = null, tint = blue, modifier = Modifier.iconSize(24))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), content = text)
+        // the picture, not its larger touch area, ends where the other rows end
+        IconButton(onShare, Modifier.offset(x = 12.dp)) {
+            Icon(Icons.Share, contentDescription = "${stringResource(R.string.share)}, $about", tint = blue, modifier = Modifier.iconSize(22))
+        }
+    }
+}
 
 /** The mark of the picked row. The row itself says "selected" to a screen reader. */
 @Composable

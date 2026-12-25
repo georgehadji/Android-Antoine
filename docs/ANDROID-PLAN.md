@@ -576,15 +576,15 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 **Navigation:** one activity screen with a Settings state, and `SignInActivity` (step 7 dropped the routes). Inside `Main`, the `Phase` decides what shows, as in desktop `App.tsx`. The phases are not routes, so Back is one rule: `Event.Back`.
 
 **Screens** follow the desktop's (`desktop/src/renderer/screens.tsx`):
-- **Input:** a link field, a Paste button, and recent links from history.
+- **Input:** a link field, Paste and Go, and recent links from history. The next step is the blue button: Paste for an empty box, then Go.
 - **Probing:** “Looking at the link…”. yt-dlp’s own status lines are not shown: they are written for a terminal.
 - **Picking:**
-  - title, thumbnail and length
+  - title, thumbnail and length. In a window under 480 dp high, the picture is small and beside the title, so the choices stay in view
   - choices grouped as video and audio
   - clip from/to fields when the link is not a playlist
   - a checklist of items when it is a playlist
 - **Progress:** reads the job from `JobRepository`.
-- **Done:** saved files with Open and Share. A Transcribe button comes with transcription. Share grants read access to the file's `Uri` explicitly (`FLAG_GRANT_READ_URI_PERMISSION` plus `ClipData`). Android 18 will stop granting it automatically.
+- **Done:** one saved file with Open and Share buttons. Several files are one list: a tap opens a file, and its Share icon is at the end. A finished download's card works the same way. A Transcribe button comes with transcription. Share grants read access to the file's `Uri` explicitly (`FLAG_GRANT_READ_URI_PERMISSION` plus `ClipData`). Android 18 will stop granting it automatically.
 - **Error:** the `Failure` text, with a sign-in button on `BotCheck`. yt-dlp’s commonest errors get plain sentences (`ui/Failures.kt`); its own words are behind Details.
 
 **Phone and tablet:**

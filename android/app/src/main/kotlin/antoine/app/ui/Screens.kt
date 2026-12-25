@@ -547,7 +547,9 @@ private fun fileName(file: SavedFile): String {
 
 internal fun open(context: Context, file: SavedFile) {
     val uri = Uri.parse(file.location)
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, context.contentResolver.getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // few apps take the subtitle types, and with only one Android opens it without asking; any text app reads them
+    val type = context.contentResolver.getType(uri).let { if (it == "application/x-subrip" || it == "text/vtt") "text/plain" else it }
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     start(context, view)
 }
 

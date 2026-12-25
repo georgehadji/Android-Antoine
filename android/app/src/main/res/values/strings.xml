@@ -51,8 +51,9 @@
     <string name="downloaded">%1$s</string>
     <string name="start_refused">Android didn’t let the download start. It starts when you open Antoine again.</string>
     <string name="done_title">Saved</string>
-    <string name="done_where_video">In Download/Antoine.</string>
-    <string name="done_where_audio">In Music/Antoine.</string>
+    <string name="done_where">In %1$s.</string>
+    <string name="folder_video">Download/Antoine</string>
+    <string name="folder_audio">Music/Antoine</string>
     <string name="share">Share</string>
     <string name="another">Download another</string>
     <string name="error_title">Couldn’t get that video</string>
@@ -85,7 +86,7 @@
     <string name="select_none">Select none</string>
     <string name="video_n">Video %1$d</string>
     <string name="tick_one">Tick at least one video.</string>
-    <string name="only_part">Only part</string>
+    <string name="only_part">Save only a part</string>
     <string name="clip_start">Start</string>
     <string name="clip_end">End</string>
     <string name="clip_end_hint">end</string>
@@ -126,9 +127,10 @@
     <string name="cancelled_notice">Download cancelled</string>
     <string name="undo">Undo</string>
     <plurals name="saved_files">
-        <item quantity="one">Saved %1$d file</item>
-        <item quantity="other">Saved %1$d files</item>
+        <item quantity="one">Saved %1$d file in %2$s.</item>
+        <item quantity="other">Saved %1$d files in %2$s.</item>
     </plurals>
+    <string name="some_missing">Some videos couldn’t be downloaded.</string>
     <string name="about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="fair_use_title">Use it fairly</string>

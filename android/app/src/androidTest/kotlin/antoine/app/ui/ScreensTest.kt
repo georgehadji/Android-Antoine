@@ -207,6 +207,27 @@ class ScreensTest {
     }
 
     @Test
+    fun aPlaylistsCardSaysWhereItsFilesAreAndThatSomeAreMissing() {
+        val request = DownloadRequest("https://a", audio, null, playlist = true, items = null, clip = null)
+        val files = listOf(SavedFile("content://media/external_primary/audio/media/1"), SavedFile("content://media/external_primary/audio/media/2"))
+        rule.setContent { AntoineTheme { JobCard(Job("a", request, "One", JobState.Done(files, Failure.Tool("x")), since = 1), JobActions()) } }
+        rule.onNodeWithText("Saved 2 files in Music/Antoine. Some videos couldn’t be downloaded.").assertExists()
+    }
+
+    @Test
+    fun aQueuedDownloadHasNoBarUntilItStarts() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        var state by mutableStateOf<JobState>(JobState.Queued)
+        rule.setContent {
+            AntoineTheme { Screen(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), Job("a", request, "One", state, since = 1), false, actions) }
+        }
+        rule.onNodeWithText("Queued").assertExists()
+        rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
+        state = JobState.Running()
+        rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
+    }
+
+    @Test
     fun signingOutAsksFirst() {
         var signOuts = 0
         rule.setContent {
@@ -379,7 +400,7 @@ class ScreensTest {
         val cancelled = mutableListOf<String>()
         val retried = mutableListOf<String>()
         rule.setContent { AntoineTheme { JobsPane(jobs, JobActions({ cancelled += it }, { retried += it })) } }
-        rule.onNodeWithText("Saved 0 files").assertExists()
+        rule.onNodeWithText("Saved 0 files in Download/Antoine.").assertExists()
         rule.onNodeWithText("Couldn’t connect. Check your connection and try again.").assertExists()
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithText("Try again").performClick()

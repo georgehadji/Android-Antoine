@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -99,10 +100,7 @@ import antoine.core.flow.Event
 import antoine.core.flow.FlowState
 import antoine.core.flow.Phase
 import antoine.core.flow.reduce
-import antoine.core.format.formatBytes
 import antoine.core.url.firstUrl
-import antoine.core.ytdlp.Choice
-import antoine.core.ytdlp.ChoiceKind
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -285,7 +283,7 @@ private fun PhasePane(shown: Shown, jobs: List<Job>, quality: Quality, actions: 
     val state = shown.state
     when (val phase = state.phase) {
         is Phase.Input -> InputPane(state, phase, jobs, actions)
-        is Phase.Probing -> Centred { ProbingPane(state, actions) }
+        is Phase.Probing -> Centred(Alignment.TopCenter) { ProbingPane(state, actions) }
         Phase.Picking -> {
             val form = rememberPickForm(state, quality)
             PickingPane(state, form, { pickEvent(state, form, res)?.let(actions.onEvent) }) { actions.onEvent(Event.Back) }
@@ -298,8 +296,8 @@ private fun PhasePane(shown: Shown, jobs: List<Job>, quality: Quality, actions: 
 
 /** One thing in the middle of the screen, in a comfortable column; it scrolls when the text is large or the window low. */
 @Composable
-private fun Centred(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+private fun Centred(place: Alignment = Alignment.Center, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = place) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -402,10 +400,24 @@ private fun ProbingPane(state: FlowState, actions: Actions) {
     val breath by rememberInfiniteTransition(label = "breath")
         .animateFloat(1f, 0.45f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breath")
     val blank = MaterialTheme.colorScheme.secondaryContainer
-    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = breath }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(blank, CardShape))
-        Box(Modifier.fillMaxWidth(0.8f).height(18.dp).background(blank, CircleShape))
-        Box(Modifier.fillMaxWidth(0.45f).height(14.dp).background(blank, CircleShape))
+    val lines = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth(0.8f).height(18.dp).background(blank, CircleShape))
+            Box(Modifier.fillMaxWidth(0.45f).height(14.dp).background(blank, CircleShape))
+        }
+    }
+    // where the picture and the title will be (Picking.kt): the picking screen has Back above them
+    val look = Modifier.padding(top = 24.dp).fillMaxWidth().graphicsLayer { alpha = breath }
+    if (lowWindow()) {
+        Row(look, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Box(Modifier.width(160.dp).aspectRatio(16f / 9f).background(blank, CardShape))
+            lines()
+        }
+    } else {
+        Column(look, Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(blank, CardShape))
+            lines()
+        }
     }
     // not the phase's status: those are yt-dlp's own words, for a terminal
     Title(stringResource(R.string.probing), MaterialTheme.typography.titleMedium)
@@ -420,16 +432,6 @@ private fun ProbingPane(state: FlowState, actions: Actions) {
 }
 
 @Composable
-internal fun choiceLabel(choice: Choice): String {
-    val name = when {
-        choice.kind == ChoiceKind.Audio -> stringResource(R.string.mp3)
-        choice.height != null -> "${choice.height}p"
-        else -> stringResource(R.string.best_available)
-    }
-    return choice.approxBytes?.let { "$name · ${stringResource(R.string.about_size, formatBytes(it))}" } ?: name
-}
-
-@Composable
 private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actions: Actions) {
     val running = job?.state as? JobState.Running
     state.info?.thumbnail?.let { Thumbnail(it) }
@@ -437,8 +439,8 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
     if (running?.item != null && running.items != null) Quiet(stringResource(R.string.item_of, running.item, running.items))
     val done = running?.let(::fraction)
     if (done != null) Text(stringResource(R.string.percent, (done * 100).toInt()), style = MaterialTheme.typography.displaySmall)
-    // waiting for the phone's network isn't progress, so it has no bar
-    if (running?.waiting == null) Bar(done, Modifier.padding(vertical = 4.dp))
+    // waiting for its turn or for the phone's network isn't progress, so it has no bar
+    if (running != null && running.waiting == null) Bar(done, Modifier.padding(vertical = 4.dp))
     Quiet(if (running == null) stringResource(R.string.queued_state) else runningText(running))
     if (running?.waiting == Waiting.Wifi) {
         Pill(stringResource(R.string.use_mobile_data), actions.onAllowMobileData, Modifier.fillMaxWidth(), Kind.Accent)
@@ -455,7 +457,7 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
     val audio = phase.files.firstOrNull()?.isAudio == true
     Mark(Icons.Check, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
     Title(stringResource(R.string.done_title))
-    Quiet(stringResource(if (audio) R.string.done_where_audio else R.string.done_where_video))
+    Quiet(stringResource(R.string.done_where, folder(phase.files)))
     phase.warning?.let {
         Problem(stringResource(R.string.some_failed))
         Details(toolWords(it) ?: failureText(it))
@@ -518,6 +520,11 @@ private fun Details(words: String) {
 
 /** "https://www.youtube.com/watch?v=x" → "youtube.com/watch?v=x". */
 fun shortLink(link: String) = link.replaceFirst(Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE), "")
+
+/** Where a download's [files] are, as the phone's file app names it. All of them are of one kind. */
+@Composable
+internal fun folder(files: List<SavedFile>) =
+    stringResource(if (files.firstOrNull()?.isAudio == true) R.string.folder_audio else R.string.folder_video)
 
 internal val SavedFile.isAudio get() = "/audio/" in location
 

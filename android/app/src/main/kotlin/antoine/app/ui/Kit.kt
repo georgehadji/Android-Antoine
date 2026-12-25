@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -118,6 +119,10 @@ fun Pill(
 fun BackBar(text: String, onBack: () -> Unit) {
     Row(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 8.dp)) { Pill(text, onBack, kind = Kind.Plain, icon = Icons.Back) }
 }
+
+/** The line where a list scrolls under what is above it. It keeps its place when it isn't [shown], so nothing moves. */
+@Composable
+fun EdgeLine(shown: Boolean) = HorizontalDivider(color = if (shown) MaterialTheme.colorScheme.outlineVariant else Color.Transparent)
 
 /** A small heading over a group. */
 @Composable

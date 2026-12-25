@@ -291,17 +291,19 @@ internal fun Page(title: String, onBack: () -> Unit, content: @Composable Column
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val scroll = rememberScrollState()
             BackBar(stringResource(R.string.back), onBack)
+            EdgeLine(scroll.canScrollBackward)
             Column(
                 Modifier
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .widthIn(max = COLUMN)
                     .fillMaxWidth()
                     .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
                     // the last rows scroll under the gesture bar, not to a hard edge above it
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
             ) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 content()
             }
         }

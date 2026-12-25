@@ -39,11 +39,7 @@ fun AboutScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
     Page(stringResource(R.string.about), onClose) {
-        Text(
-            stringResource(R.string.about_version, version.orEmpty()),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp),
-        )
+        Text(stringResource(R.string.about_version, version.orEmpty()), color = MaterialTheme.colorScheme.onSurfaceVariant)
         for ((title, text) in listOf(R.string.fair_use_title to R.string.fair_use, R.string.privacy_title to R.string.privacy)) {
             GroupLabel(stringResource(title))
             Group { Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) }

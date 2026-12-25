@@ -6,6 +6,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,7 +25,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -56,6 +56,7 @@ import antoine.core.clip.ClipResult
 import antoine.core.clip.parseClip
 import antoine.core.flow.Event
 import antoine.core.flow.FlowState
+import antoine.core.format.formatBytes
 import antoine.core.format.formatDuration
 import antoine.core.ytdlp.Choice
 import antoine.core.ytdlp.ChoiceKind
@@ -135,6 +136,7 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BackBar(stringResource(R.string.back), onBack)
+        EdgeLine(list.canScrollBackward)
         LazyColumn(
             Modifier.weight(1f).widthIn(max = COLUMN).fillMaxWidth(),
             state = list,
@@ -146,7 +148,7 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
             if (entries != null) videos(entries, form)
             if (entries == null) item { ClipFields(form, info.duration) }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        EdgeLine(true)
         Column(
             Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -250,14 +252,17 @@ private fun Choices(choices: List<Choice>, selected: MutableIntState) {
                         first = index == rows.first().index,
                         Modifier.selectable(selected = on, onClick = { selected.intValue = index }, role = Role.RadioButton),
                     ) {
-                        Text(choiceLabel(choice), modifier = Modifier.weight(1f))
-                        // the top choice is the best a format offered by name, as on the desktop
-                        if (index == 0 && choice.height != null) {
-                            Text(
-                                stringResource(R.string.best),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                        // with large text "Best" goes under the quality
+                        FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(choiceName(choice))
+                            // the top choice is the best a format offered by name, as on the desktop
+                            if (index == 0 && choice.height != null) {
+                                Text(stringResource(R.string.best), style = MaterialTheme.typography.labelMedium, color = quiet)
+                            }
+                        }
+                        choice.approxBytes?.let {
+                            Text(stringResource(R.string.about_size, formatBytes(it)), style = MaterialTheme.typography.bodyMedium, color = quiet)
                         }
                         Chosen(on)
                     }
@@ -265,6 +270,13 @@ private fun Choices(choices: List<Choice>, selected: MutableIntState) {
             }
         }
     }
+}
+
+@Composable
+private fun choiceName(choice: Choice) = when {
+    choice.kind == ChoiceKind.Audio -> stringResource(R.string.mp3)
+    choice.height != null -> "${choice.height}p"
+    else -> stringResource(R.string.best_available)
 }
 
 /** Android's own keyboard for a time. Compose offers a number keyboard at most, and many of those have no colon. */

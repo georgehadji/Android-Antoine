@@ -77,17 +77,18 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 def server(tmp_path_factory):
     root = tmp_path_factory.mktemp("site")
     (root / "clip.mp4").write_bytes(os.urandom(SIZE))
+    (root / "2.mp4").write_bytes(os.urandom(SIZE))
     if shutil.which("ffmpeg"):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-t", "20", "-c:v", "mpeg4",
                         "-b:v", "600k", "-movflags", "+faststart", str(root / "video.mp4")], check=True)
+    handler = functools.partial(QuietHandler, directory=str(root))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     # yt-dlp's generic extractor reads an RSS feed as a playlist
     (root / "feed.rss").write_text(
         '<?xml version="1.0"?><rss version="2.0"><channel><title>feed</title>'
-        + "".join(f"<item><title>Video {n}</title><link>http://127.0.0.1/{n}.mp4</link></item>" for n in (1, 2))
+        + "".join(f"<item><title>Video {n}</title><link>http://127.0.0.1:{httpd.server_port}/{n}.mp4</link></item>" for n in (1, 2))
         + "</channel></rss>"
     )
-    handler = functools.partial(QuietHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_port}"
     httpd.shutdown()
@@ -152,6 +153,14 @@ def test_download_from_a_link_reports_progress_and_the_file(server, tmp_path):
     assert Path(files[0]["path"]).stat().st_size == SIZE
     progress = listener.of("progress")
     assert progress and progress[-1]["downloaded"] == SIZE and progress[-1]["total"] == SIZE
+
+
+def test_a_picked_playlist_video_is_counted_among_the_picked_ones(server, tmp_path):
+    listener = Listener()
+    argv = ["--yes-playlist", "--playlist-items", "2"] + out(tmp_path) + ["--", f"{server}/feed.rss"]
+    assert json.loads(bridge.download(argv, "", listener, Cancel())) == {}
+
+    assert {(e["item"], e["items"]) for e in listener.of("progress")} == {(1, 1)}
 
 
 def test_a_file_already_in_the_folder_is_reported_again(server, tmp_path):

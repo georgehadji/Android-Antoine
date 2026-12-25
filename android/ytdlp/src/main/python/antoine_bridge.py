@@ -63,7 +63,7 @@ def download(argv, cookies, listener, cancel):
         info = d.get("info_dict") or {}
         emit(type="progress", downloaded=d.get("downloaded_bytes") or 0,
              total=d.get("total_bytes") or d.get("total_bytes_estimate"), speed=d.get("speed"),
-             item=info.get("playlist_index"), items=info.get("n_entries"))
+             item=info.get("playlist_autonumber"), items=info.get("n_entries"))
 
     def processing(d):
         stop()

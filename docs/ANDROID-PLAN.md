@@ -683,7 +683,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - detekt runs in CI and in the release build, and a finding fails both. It is 2.0.0-alpha.7, because the stable 1.23 predates Kotlin 2.5. `android/detekt.yml` fits the defaults to this code: guard clauses with early returns, Compose's long PascalCase functions, and lines up to 150 characters. The few deliberate broad catches carry a `@Suppress` with the reason.
 - The release key exists and `android/release-cert.sha256` pins its certificate. The `android-release` environment holds the key and needs the owner's approval to run. `0.1.0-beta.1` was the first release through it.
 - Private vulnerability reporting is on.
-- The version is set to `0.1.0-beta.10`, versionCode 10. `0.1.0-beta.3` was tagged and built, but not published.
+- The version is set to `0.1.0-beta.11`, versionCode 11. `0.1.0-beta.3` was tagged and built, but not published.
 - A power cut soon after the first start can leave Chaquopy's unpacked files empty, because it doesn't force them to disk. Python then ends the process at every start, with no exception to catch. `YtDlp.start` leaves a marker while Python starts; if the marker is still there next time, it unpacks everything again.
 - Not done yet:
   - registering the package and key for developer verification;

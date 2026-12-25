@@ -1,0 +1,8 @@
+Better:
+- Playlist downloads show one list, with where the files were saved.
+- The Paste button stands out while the link box is empty.
+- With the phone sideways, a small picture leaves room for the choices.
+- Quality sizes line up on the right.
+- A waiting download no longer looks like it is running.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

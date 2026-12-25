@@ -1,0 +1,8 @@
+Fixed:
+- When one video of a playlist fails, the others are saved.
+- Turning the phone no longer hides Undo or a running app update.
+- Your link stays in the box if Android closes the app.
+- Opening a deleted video no longer closes the app.
+- A shared link shows its download, even from Settings.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

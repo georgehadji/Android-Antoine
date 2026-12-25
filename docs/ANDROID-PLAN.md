@@ -580,8 +580,8 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - **Probing:** “Looking at the link…”. yt-dlp’s own status lines are not shown: they are written for a terminal. The grey shapes sit where the picture and the title will be.
 - **Picking:**
   - title, thumbnail and length. In a window under 480 dp high, the picture is small and beside the title, so the choices stay in view
-  - choices grouped as video and audio
-  - clip from/to fields when the link is not a playlist
+  - choices grouped as video, audio and subtitles. The subtitles are the site's own, in the video's language, saved as `.srt` (`.vtt` from a site without it)
+  - clip from/to fields when the link is not a playlist and subtitles are not picked
   - a checklist of items when it is a playlist
 - **Progress:** reads the job from `JobRepository`. A queued download has no bar until it starts.
 - **Done:** one saved file with Open and Share buttons. Several files are one list: a tap opens a file, and its Share icon is at the end. A finished download's card works the same way. A playlist's card names the folder, and says in the normal text colour when some videos are missing. A Transcribe button comes with transcription. Share grants read access to the file's `Uri` explicitly (`FLAG_GRANT_READ_URI_PERMISSION` plus `ClipData`). Android 18 will stop granting it automatically.

@@ -19,6 +19,12 @@ data class VideoInfo(
     val formats: List<RawFormat>? = null,
     /** A playlist's videos, as the probe lists them (flat: title and length, no formats). */
     val entries: List<PlaylistEntry>? = null,
+    /** The language spoken, when the site says ("en", "pt-BR"). */
+    val language: String? = null,
+    /** The uploader's subtitles by language key, each in every format the site has. */
+    val subtitles: Map<String, List<SubtitleTrack>>? = null,
+    /** The site's own speech recognition, and its machine translations. */
+    @SerialName("automatic_captions") val automaticCaptions: Map<String, List<SubtitleTrack>>? = null,
 ) {
     companion object {
         /** yt-dlp's JSON is large and grows new fields: read what we know, skip the rest. */
@@ -31,6 +37,9 @@ data class VideoInfo(
 
 @Serializable
 data class PlaylistEntry(val title: String? = null, val duration: Double? = null)
+
+@Serializable
+data class SubtitleTrack(val name: String? = null)
 
 @Serializable
 data class RawFormat(
@@ -46,7 +55,7 @@ data class RawFormat(
     @SerialName("filesize_approx") val filesizeApprox: Double? = null,
 )
 
-enum class ChoiceKind { Video, Audio }
+enum class ChoiceKind { Video, Audio, Subtitles }
 
 /**
  * One line of the picker. The label is built by the app from `height` and `approxBytes`,
@@ -62,6 +71,10 @@ data class Choice(
     val height: Int? = null,
     /** About how big the download is, when a format said so. */
     val approxBytes: Double? = null,
+    /** A subtitle choice's language, as the site names it; null for the others. */
+    val track: String? = null,
+    /** The subtitles come from speech recognition. */
+    val automatic: Boolean = false,
 )
 
 private const val MAX_VIDEO_CHOICES = 8
@@ -79,7 +92,7 @@ private fun sizeOf(f: RawFormat): Double? = f.filesize ?: f.filesizeApprox
 // 0 and missing both mean "no size"
 private fun Double?.orNone(): Double? = this?.takeIf { it != 0.0 }
 
-/** The picker's lines: one per height, tallest first (at most 8), then mp3. Ports `buildChoices`. */
+/** The picker's lines: one per height, tallest first (at most 8), then mp3, then the subtitles. Ports `buildChoices`. */
 fun buildChoices(info: VideoInfo): List<Choice> {
     val formats = info.formats.orEmpty()
 
@@ -108,8 +121,48 @@ fun buildChoices(info: VideoInfo): List<Choice> {
     }
     if (choices.isEmpty()) choices += BEST_CHOICE
     choices += MP3_CHOICE.copy(approxBytes = audioSize.orNone())
+    subtitlesChoice(info)?.let { choices += it }
     return choices
 }
+
+/**
+ * The subtitles in the video's own language: the uploader's if there are any, else the site's speech recognition
+ * of the original audio (YouTube keys it `<lang>-orig`; its other automatic tracks are machine translations),
+ * else the uploader's first. Ports the desktop's `captionsChoice`.
+ */
+private fun subtitlesChoice(info: VideoInfo): Choice? {
+    val own = info.subtitles.orEmpty().filterKeys { it != "live_chat" }
+    val auto = info.automaticCaptions.orEmpty()
+    // by primary subtag: the video can say "en-US" while its track is keyed "en" (or "en-eEY6OEpapPo")
+    val lang = info.language?.substringBefore('-')
+    val inLanguage = { key: String -> key.substringBefore('-') == lang }
+    val ownInLanguage = own.keys.find(inLanguage)
+    val original = auto.keys.filter { it.endsWith("-orig") }
+    val spoken = original.find(inLanguage) ?: original.firstOrNull() ?: auto.keys.find { it == lang }
+    val key = ownInLanguage ?: spoken ?: own.keys.firstOrNull() ?: return null
+    val automatic = ownInLanguage == null && spoken != null
+    // keys can be opaque ("en-eEY6OEpapPo"); the site's track name reads better ("English")
+    val name = (if (automatic) auto else own)[key]?.firstOrNull()?.name?.filterNot(Char::isISOControl)?.takeIf { it.isNotBlank() }
+    return Choice(
+        kind = ChoiceKind.Subtitles,
+        args = listOf(
+            "--skip-download",
+            if (automatic) "--write-auto-subs" else "--write-subs",
+            // it takes regular expressions; the key is matched as written
+            "--sub-langs",
+            key.replace(REGEX_SIGNS) { "\\" + it.value },
+            // shortcut: a site without srt gives vtt, not converted; add ffmpeg's webvtt and srt parts in tools/ if asked
+            "--sub-format",
+            "srt/vtt/best",
+        ),
+        // yt-dlp still picks a video format, whose height would otherwise land in the name
+        template = "%(title).60s [%(id)s].%(ext)s",
+        track = name?.removeSuffix(" (Original)") ?: key.removeSuffix("-orig"),
+        automatic = automatic,
+    )
+}
+
+private val REGEX_SIGNS = Regex("""[.*+?^${'$'}{}()|\[\]\\]""")
 
 private fun scoreVideo(f: RawFormat): Double {
     var score = f.tbr ?: 0.0

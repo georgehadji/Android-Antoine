@@ -25,6 +25,7 @@ import antoine_bridge as bridge  # noqa: E402
 
 SIZE = 1024 * 1024
 COOKIES_SEEN = []
+WORDS = "1\n00:00:00,000 --> 00:00:01,000\nHello\n"
 
 
 class Listener:
@@ -78,6 +79,7 @@ def server(tmp_path_factory):
     root = tmp_path_factory.mktemp("site")
     (root / "clip.mp4").write_bytes(os.urandom(SIZE))
     (root / "2.mp4").write_bytes(os.urandom(SIZE))
+    (root / "words.srt").write_text(WORDS)
     if shutil.which("ffmpeg"):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-t", "20", "-c:v", "mpeg4",
                         "-b:v", "600k", "-movflags", "+faststart", str(root / "video.mp4")], check=True)
@@ -180,6 +182,28 @@ def test_download_from_the_probes_info_file(server, tmp_path):
     assert json.loads(bridge.download(["--load-info-json", info_path] + out(tmp_path), "", listener, Cancel())) == {}
 
     assert [Path(f["path"]).name for f in listener.of("file")] == ["clip.mp4"]
+
+
+def test_subtitles_alone_are_saved_and_reported(server, tmp_path):
+    info = {"id": "x", "title": "clip", "ext": "mp4", "url": f"{server}/clip.mp4", "extractor": "generic", "extractor_key": "Generic",
+            "webpage_url": f"{server}/clip.mp4", "subtitles": {"en": [{"ext": "srt", "url": f"{server}/words.srt"}]}}
+    info_path = tmp_path / "info.json"
+    info_path.write_text(json.dumps(info))
+    listener = Listener()
+    argv = ["--load-info-json", str(info_path), "--skip-download", "--write-subs", "--sub-langs", "en", "--sub-format", "srt/vtt/best"]
+    assert json.loads(bridge.download(argv + out(tmp_path), "", listener, Cancel())) == {}
+
+    assert [Path(f["path"]).name for f in listener.of("file")] == ["clip.en.srt"]
+    assert Path(listener.of("file")[0]["path"]).read_text() == WORDS
+    assert not (tmp_path / "out" / "clip.mp4").exists()
+
+
+def test_the_probe_passes_on_tracks_without_the_machine_translations():
+    tracks = [{"ext": "srt", "name": "English", "url": "https://x"}, {"ext": "vtt", "name": "English", "url": "https://x"}]
+    trimmed = bridge.trim({"language": "en-US", "subtitles": {"de": [{"ext": "srt"}]},
+                           "automatic_captions": {"en-orig": tracks, "en": tracks, "fr": tracks}})
+    assert trimmed == {"language": "en-US", "subtitles": {"de": []},
+                       "automatic_captions": {"en-orig": [{"name": "English"}], "en": [{"name": "English"}]}}
 
 
 def test_a_cancel_stops_the_download_before_any_file_is_finished(server, tmp_path):

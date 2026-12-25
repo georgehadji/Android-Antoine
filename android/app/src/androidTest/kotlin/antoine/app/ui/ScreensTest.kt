@@ -261,6 +261,18 @@ class ScreensTest {
     }
 
     @Test
+    fun subtitlesHaveNoPartToCut() {
+        val subtitles = Choice(ChoiceKind.Subtitles, listOf("--skip-download"), track = "English", automatic = true)
+        show(FlowState(phase = Phase.Picking, info = VideoInfo(title = "A video", duration = 60.0), choices = listOf(video, subtitles)))
+        rule.onNodeWithText("Save only a part").assertExists()
+        rule.onNodeWithText("Subtitles").assertExists()
+        rule.onNodeWithText("English (automatic)").performClick()
+        rule.onNodeWithText("Save only a part").assertDoesNotExist()
+        rule.onNodeWithText("Download").performClick()
+        assertEquals(listOf(Event.Pick(1)), events)
+    }
+
+    @Test
     fun waitingForWifiOffersMobileData() {
         val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
         val job = Job("1", request, "A video", JobState.Running(waiting = Waiting.Wifi), since = 0)

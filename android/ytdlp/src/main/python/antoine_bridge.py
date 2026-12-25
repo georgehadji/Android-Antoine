@@ -24,7 +24,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError, Popen
 SAFE = ["--ignore-config", "--no-plugin-dirs"]
 
 # what core's VideoInfo reads; the rest of a 0.5-2 MB info never crosses into Kotlin
-INFO_KEYS = ("_type", "title", "uploader", "duration", "webpage_url", "thumbnail", "extractor_key")
+INFO_KEYS = ("_type", "title", "uploader", "duration", "webpage_url", "thumbnail", "extractor_key", "language")
 FORMAT_KEYS = ("format_id", "ext", "vcodec", "acodec", "height", "width", "abr", "tbr", "filesize", "filesize_approx")
 ENTRY_KEYS = ("title", "duration")
 
@@ -85,7 +85,8 @@ def download(argv, cookies, listener, cancel):
         _clipping.set(clipping)
         ydl.add_progress_hook(progress)
         ydl.add_postprocessor_hook(processing)
-        ydl.add_post_processor(FilePP(emit), when="after_move")
+        # with --skip-download (subtitles) yt-dlp runs nothing after the move; the subtitles are there before the download
+        ydl.add_post_processor(FilePP(emit), when="before_dl" if ydl.params.get("skip_download") else "after_move")
         stop()
         if parsed.options.load_info_filename:
             # on a failed download from the info (say an expired media link), yt-dlp tries once from the page
@@ -104,7 +105,19 @@ def trim(info):
         out["formats"] = [{k: f[k] for k in FORMAT_KEYS if f.get(k) is not None} for f in info["formats"]]
     if info.get("entries") is not None:
         out["entries"] = [{k: e[k] for k in ENTRY_KEYS if e.get(k) is not None} for e in info["entries"] if e]
+    if info.get("subtitles"):
+        out["subtitles"] = {key: _names(tracks) for key, tracks in info["subtitles"].items()}
+    if info.get("automatic_captions"):
+        # YouTube lists over a hundred machine translations; only the speech recognition itself is offered
+        lang = (info.get("language") or "").split("-")[0]
+        out["automatic_captions"] = {key: _names(tracks) for key, tracks in info["automatic_captions"].items()
+                                     if key.endswith("-orig") or key == lang}
     return out
+
+
+def _names(tracks):
+    # the formats of one track share its name
+    return [{"name": t["name"]} for t in tracks[:1] if t.get("name")]
 
 
 # what to call each second while ffmpeg fetches a clip, with the file it writes
@@ -141,7 +154,11 @@ class FilePP(PostProcessor):
         return cls.NAME
 
     def run(self, info):
-        self.emit(type="file", path=info["filepath"])
+        if self.get_param("skip_download"):
+            for track in (info.get("requested_subtitles") or {}).values():
+                self.emit(type="file", path=track["filepath"])
+        else:
+            self.emit(type="file", path=info["filepath"])
         return [], info
 
 

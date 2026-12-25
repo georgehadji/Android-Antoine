@@ -35,6 +35,8 @@
     <string name="back">Back</string>
     <string name="videos">Video</string>
     <string name="audio">Audio</string>
+    <string name="subtitles">Subtitles</string>
+    <string name="automatic">%1$s (automatic)</string>
     <string name="best">Best</string>
     <string name="best_available">Best available</string>
     <string name="mp3">MP3</string>

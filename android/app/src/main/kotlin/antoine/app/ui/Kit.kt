@@ -201,7 +201,7 @@ fun Chevron() = Icon(Icons.Forward, contentDescription = null, tint = MaterialTh
 /** A saved file: a tap opens it, and Share is at the end. [about]: its name, for a screen reader. */
 @Composable
 fun FileCell(
-    audio: Boolean,
+    icon: ImageVector,
     about: String,
     onOpen: () -> Unit,
     onShare: () -> Unit,
@@ -210,7 +210,7 @@ fun FileCell(
 ) {
     val blue = MaterialTheme.colorScheme.primary
     Cell(first, Modifier.clickable(onClickLabel = stringResource(R.string.open), role = Role.Button, onClick = onOpen)) {
-        Icon(if (audio) Icons.Music else Icons.Film, contentDescription = null, tint = blue, modifier = Modifier.iconSize(24))
+        Icon(icon, contentDescription = null, tint = blue, modifier = Modifier.iconSize(24))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), content = text)
         // the picture, not its larger touch area, ends where the other rows end
         IconButton(onShare, Modifier.offset(x = 12.dp)) {

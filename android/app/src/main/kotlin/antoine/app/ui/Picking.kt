@@ -105,6 +105,8 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
         }
         return Event.Pick(index, items = if (ticked.size == entries.size) null else ticked.sorted())
     }
+    // the times may still hold text from before the subtitles were ticked
+    if (!hasPart(state, form)) return Event.Pick(index)
     val result = parseClip(form.from.value, form.to.value, state.info?.duration)
     val problem = when (result) {
         ClipResult.All -> return Event.Pick(index)
@@ -118,6 +120,9 @@ fun pickEvent(state: FlowState, form: PickForm, res: Resources): Event.Pick? {
     form.endWrong.value = result is ClipResult.EndNotATime || result == ClipResult.EndBeforeStart
     return null
 }
+
+/** Only a video or its sound has a part to cut; subtitles don't. */
+private fun hasPart(state: FlowState, form: PickForm) = state.choices.getOrNull(form.selected.intValue)?.kind != ChoiceKind.Subtitles
 
 /** What to save. The list scrolls; Back and Download stay in reach above and below it. */
 @Composable
@@ -146,7 +151,7 @@ fun PickingPane(state: FlowState, form: PickForm, onDownload: () -> Unit, onBack
             item { Choices(state.choices, form.selected) }
             // after the choices: a long list would hide them
             if (entries != null) videos(entries, form)
-            if (entries == null) item { ClipFields(form, info.duration) }
+            if (entries == null && hasPart(state, form)) item { ClipFields(form, info.duration) }
         }
         EdgeLine(true)
         Column(
@@ -238,10 +243,13 @@ private fun LazyListScope.videos(entries: List<PlaylistEntry>, form: PickForm) {
     }
 }
 
+private val GROUPS =
+    listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio, ChoiceKind.Subtitles to R.string.subtitles)
+
 @Composable
 private fun Choices(choices: List<Choice>, selected: MutableIntState) {
     Column(Modifier.selectableGroup()) {
-        for ((kind, label) in listOf(ChoiceKind.Video to R.string.videos, ChoiceKind.Audio to R.string.audio)) {
+        for ((kind, label) in GROUPS) {
             val rows = choices.withIndex().filter { it.value.kind == kind }
             if (rows.isEmpty()) continue
             GroupLabel(stringResource(label))
@@ -275,6 +283,7 @@ private fun Choices(choices: List<Choice>, selected: MutableIntState) {
 @Composable
 private fun choiceName(choice: Choice) = when {
     choice.kind == ChoiceKind.Audio -> stringResource(R.string.mp3)
+    choice.kind == ChoiceKind.Subtitles -> choice.track.orEmpty().let { if (choice.automatic) stringResource(R.string.automatic, it) else it }
     choice.height != null -> "${choice.height}p"
     else -> stringResource(R.string.best_available)
 }

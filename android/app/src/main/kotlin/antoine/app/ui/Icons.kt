@@ -38,6 +38,9 @@ object Icons {
     val Music = icon(
         "M9 18V5l12-2v13 M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
     )
+    val Subtitles = icon(
+        "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z M7 15h4M15 15h2M7 11h2M13 11h4",
+    )
     val Download = icon(
         "M12 15V3 M0 0m7 10 5 5 5-5 M5 21h14",
     )

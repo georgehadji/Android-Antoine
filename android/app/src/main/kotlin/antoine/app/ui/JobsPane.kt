@@ -29,7 +29,9 @@ import antoine.app.JobState
 import antoine.app.R
 import antoine.app.Waiting
 import antoine.app.finished
+import antoine.core.SavedFile
 import antoine.core.format.formatBytes
+import antoine.core.ytdlp.ChoiceKind
 
 /** What a job's card can ask for, by the job's id. */
 class JobActions(
@@ -72,6 +74,12 @@ internal fun Downloads(jobs: List<Job>, actions: JobActions) {
     }
 }
 
+internal fun fileIcon(file: SavedFile, subtitles: Boolean) = when {
+    subtitles -> Icons.Subtitles
+    file.isAudio -> Icons.Music
+    else -> Icons.Film
+}
+
 /** One job: its title, how it is going, and what can be done about it. */
 @Composable
 internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifier) {
@@ -80,7 +88,8 @@ internal fun JobCard(job: Job, actions: JobActions, modifier: Modifier = Modifie
     val file = (job.state as? JobState.Done)?.files?.singleOrNull()
     Group(modifier) {
         if (file != null) {
-            FileCell(file.isAudio, job.title, onOpen = { open(context, file) }, onShare = { share(context, file) }) {
+            val icon = fileIcon(file, job.request.choice.kind == ChoiceKind.Subtitles)
+            FileCell(icon, job.title, onOpen = { open(context, file) }, onShare = { share(context, file) }) {
                 JobTitle(job)
                 JobStatus(job.state, quiet)
             }

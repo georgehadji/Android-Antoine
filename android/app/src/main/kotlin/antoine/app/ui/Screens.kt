@@ -454,7 +454,6 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
 @Composable
 private fun DonePane(phase: Phase.Done, actions: Actions) {
     val context = LocalContext.current
-    val audio = phase.files.firstOrNull()?.isAudio == true
     Mark(Icons.Check, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer)
     Title(stringResource(R.string.done_title))
     Quiet(stringResource(R.string.done_where, folder(phase.files)))
@@ -467,7 +466,8 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
         Group(Modifier.padding(top = 8.dp)) {
             phase.files.forEachIndexed { index, one ->
                 val name = fileName(one)
-                FileCell(one.isAudio, name, onOpen = { open(context, one) }, onShare = { share(context, one) }, first = index == 0) {
+                val icon = fileIcon(one, name.isSubtitles)
+                FileCell(icon, name, onOpen = { open(context, one) }, onShare = { share(context, one) }, first = index == 0) {
                     Text(name, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -477,7 +477,7 @@ private fun DonePane(phase: Phase.Done, actions: Actions) {
         Group(Modifier.padding(top = 8.dp)) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (audio) Icons.Music else Icons.Film,
+                    fileIcon(file, name.isSubtitles),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.iconSize(24),
@@ -527,6 +527,8 @@ internal fun folder(files: List<SavedFile>) =
     stringResource(if (files.firstOrNull()?.isAudio == true) R.string.folder_audio else R.string.folder_video)
 
 internal val SavedFile.isAudio get() = "/audio/" in location
+
+private val String.isSubtitles get() = endsWith(".srt") || endsWith(".vtt")
 
 /** The file's name as Android shows it; its number until that is known. */
 @Composable

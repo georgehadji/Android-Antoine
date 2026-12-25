@@ -1,0 +1,4 @@
+New:
+- Save a video's subtitles as a file. If a video has them, they are under MP3 when you choose what to save. Playlists do not have this yet.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

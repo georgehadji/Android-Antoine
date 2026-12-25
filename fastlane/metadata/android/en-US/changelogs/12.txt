@@ -1,0 +1,4 @@
+Fixed:
+- When you pick some videos from a playlist, the counter counts only those. It no longer says "Video 4 of 2".
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

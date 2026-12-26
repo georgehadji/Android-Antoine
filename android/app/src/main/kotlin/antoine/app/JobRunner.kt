@@ -87,9 +87,12 @@ class JobRunner(
                 throw e
             }
             // the job left Running: a cancel leaves no files, once Undo is over; a time limit keeps them for Retry
+            val left = jobs.get(job.id)
             cleanup.launch {
                 delay(undoTime)
-                if (jobs.get(job.id)?.state is JobState.Cancelled) dir.deleteRecursively()
+                // cancelled again after an Undo, the job has a newer Undo running, and a cleanup of its own
+                val now = jobs.get(job.id)
+                if (now?.state is JobState.Cancelled && now.since == left?.since) dir.deleteRecursively()
             }
             return
         } catch (e: Exception) {

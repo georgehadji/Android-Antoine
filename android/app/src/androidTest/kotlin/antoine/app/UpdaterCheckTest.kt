@@ -10,10 +10,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.URL
+import java.net.URLStreamHandler
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -105,9 +108,64 @@ class UpdaterCheckTest {
     }
 
     @Test
+    fun betasTurnedOffDuringACheckAreNotOffered() {
+        var betas = true
+        val updater = Updater(context, betas = { betas }, api = "canned://releases")
+        answers = {
+            // the user flips the switch while the first answer is on its way
+            if (betas) {
+                betas = false
+                updater.forget()
+            }
+            """[{"tag_name":"android-v99.0.0-beta.1","prerelease":true}]"""
+        }
+        assertTrue(updater.check())
+        assertEquals(null, updater.available.value)
+        assertEquals(null, Updater(context, betas = { betas }).available.value)
+    }
+
+    @Test
+    fun theUpdaterKeepsTheAnswerToACheck() = runBlocking {
+        val updater = Updater(context, betas = { true }, api = "canned://releases")
+        answers = { "[]" }
+        updater.ask()
+        withTimeout(5_000) { updater.asked.first { it == UpdateCheck.UpToDate } }
+        updater.clearAsked()
+        assertEquals(UpdateCheck.Idle, updater.asked.value)
+        answers = { """[{"tag_name":"android-v99.0.0-beta.1","prerelease":true}]""" }
+        updater.ask()
+        withTimeout(5_000) { updater.asked.first { it == UpdateCheck.Found } }
+        assertEquals("99.0.0-beta.1", updater.available.value?.version)
+    }
+
+    @Test
     fun aClockSetBackDoesNotStopTheChecks() {
         assertTrue(asks())
         clock -= 50 * 24 * HOUR
         assertTrue(asks())
+    }
+
+    private companion object {
+        var answers: () -> String = { "[]" }
+
+        init {
+            // canned:// links answer with [answers]: a local https server would need a certificate the phone trusts
+            URL.setURLStreamHandlerFactory { protocol ->
+                if (protocol != "canned") return@setURLStreamHandlerFactory null
+                object : URLStreamHandler() {
+                    override fun openConnection(url: URL) = object : HttpURLConnection(url) {
+                        override fun connect() = Unit
+
+                        override fun disconnect() = Unit
+
+                        override fun usingProxy() = false
+
+                        override fun getResponseCode() = HTTP_OK
+
+                        override fun getInputStream() = answers().byteInputStream()
+                    }
+                }
+            }
+        }
     }
 }

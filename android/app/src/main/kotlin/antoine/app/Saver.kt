@@ -2,9 +2,12 @@ package antoine.app
 
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import antoine.core.FileStore
 import antoine.core.SavedFile
@@ -13,6 +16,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+
+internal val String.isSubtitles get() = endsWith(".srt") || endsWith(".vtt")
+
+/** Opens a saved [file] in another app. The one place that says how: the screens and the notification both use it. */
+internal fun viewIntent(resolver: ContentResolver, file: SavedFile): Intent {
+    val uri = Uri.parse(file.location)
+    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    // few apps take .srt's type, and with only one Android opens it without asking; .vtt has no type in MediaStore.
+    // Any text app reads both
+    val type = if (name?.isSubtitles == true) "text/plain" else resolver.getType(uri)
+    return Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
 
 /**
  * Copies a finished file from the work folder to Download/Antoine (video) or Music/Antoine (audio), through

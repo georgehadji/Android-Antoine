@@ -44,6 +44,7 @@ import antoine.app.Job
 import antoine.app.JobState
 import antoine.app.Quality
 import antoine.app.Theme
+import antoine.app.UpdateCheck
 import antoine.app.Waiting
 import antoine.core.Failure
 import antoine.core.SavedFile

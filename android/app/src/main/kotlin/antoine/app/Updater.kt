@@ -22,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -39,6 +41,9 @@ import kotlin.time.Duration.Companion.seconds
 /** A newer release. [apk] is null when another installer (Obtainium, an F-Droid client) keeps the app up to date. */
 @Serializable
 data class Update(val version: String, val apk: String?, val sums: String?)
+
+/** How the check the user asked for went. */
+enum class UpdateCheck { Idle, Running, UpToDate, Found, Failed }
 
 /**
  * The app's own updates from GitHub releases (docs/ANDROID-PLAN.md §7.5). At most once a day it reads the releases,
@@ -62,6 +67,10 @@ class Updater(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = busy.asStateFlow()
+    private val manual = MutableStateFlow(UpdateCheck.Idle)
+
+    /** Kept here, so a rotation doesn't lose the answer. */
+    val asked: StateFlow<UpdateCheck> = manual.asStateFlow()
 
     init {
         // the last update's APK: installed by now, or given up on
@@ -70,9 +79,27 @@ class Updater(
 
     /** The betas setting changed: drop the offer, and check again at the next start instead of tomorrow. */
     fun forget() {
-        prefs.edit().remove(OFFER).remove(CHECKED).apply()
-        offer.value = null
+        synchronized(offer) {
+            prefs.edit().remove(OFFER).remove(CHECKED).apply()
+            offer.value = null
+        }
+        clearAsked()
     }
+
+    /** "Check for updates", unless one is running. The answer comes in [asked]. */
+    fun ask() {
+        if (manual.getAndUpdate { UpdateCheck.Running } == UpdateCheck.Running) return
+        scope.launch {
+            manual.value = when {
+                !check() -> UpdateCheck.Failed
+                offer.value == null -> UpdateCheck.UpToDate
+                else -> UpdateCheck.Found
+            }
+        }
+    }
+
+    /** The answer was seen. A check still running goes on. */
+    fun clearAsked() = manual.update { if (it == UpdateCheck.Running) it else UpdateCheck.Idle }
 
     /** Blocking: call it off the main thread. Offline or refused, the next try is the first start an hour or more later. */
     fun checkIfDue() {
@@ -84,8 +111,9 @@ class Updater(
     /** Blocking. Checks now, however long ago the last check was. False when it failed. */
     fun check(): Boolean {
         prefs.edit().putLong(CHECKED, now()).apply()
+        val wanted = betas()
         val found = try {
-            pick(String(fetch(api, SMALL)), installed.versionName.orEmpty(), betas(), Build.SUPPORTED_ABIS.first())
+            pick(String(fetch(api, SMALL)), installed.versionName.orEmpty(), wanted, Build.SUPPORTED_ABIS.first())
         } catch (e: IOException) {
             Log.w(AntoineApp.TAG, "the update check failed", e)
             // GitHub allows 60 requests an hour from one address, and a mobile network shares one between many phones
@@ -96,9 +124,15 @@ class Updater(
             return false
         }
         val update = if (found == null || installsItself()) found else found.copy(apk = null, sums = null)
-        prefs.edit().putString(OFFER, update?.let { Json.encodeToString(it) }).apply()
-        offer.value = update
-        return true
+        synchronized(offer) {
+            if (betas() == wanted) {
+                prefs.edit().putString(OFFER, update?.let { Json.encodeToString(it) }).apply()
+                offer.value = update
+                return true
+            }
+        }
+        // the setting changed meanwhile, so this answer is to the old question
+        return check()
     }
 
     /** Downloads and installs [update], unless one is on its way already. Says so when it fails. */

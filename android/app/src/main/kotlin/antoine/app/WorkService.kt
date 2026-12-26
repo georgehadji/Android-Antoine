@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
 import antoine.app.ui.MainActivity
@@ -132,9 +131,7 @@ class WorkService : Service() {
             is JobState.Done -> {
                 builder.setContentText(getString(if (state.warning == null) R.string.saved else R.string.some_failed))
                 state.files.firstOrNull()?.let { saved ->
-                    val uri = Uri.parse(saved.location)
-                    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri))
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val view = viewIntent(contentResolver, saved)
                     val pending = PendingIntent.getActivity(this, job.id.hashCode(), view, PendingIntent.FLAG_IMMUTABLE)
                     builder.setContentIntent(pending)
                     builder.addAction(Notification.Action.Builder(null, getString(R.string.open), pending).build())

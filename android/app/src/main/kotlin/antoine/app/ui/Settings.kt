@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,19 +49,9 @@ import antoine.app.MobileData
 import antoine.app.Quality
 import antoine.app.R
 import antoine.app.Theme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import antoine.app.UpdateCheck
 
-/** How "Check for updates" went. An update it finds shows as a dialog, not here. */
-enum class UpdateCheck(val text: Int?) {
-    Idle(null),
-    Running(R.string.updates_checking),
-    UpToDate(R.string.updates_none),
-    Failed(R.string.updates_check_failed),
-}
-
-/** [SettingsScreen] over the app's own settings. [onChecked]: a check worked, so an update may be on offer. */
+/** [SettingsScreen] over the app's own settings. */
 @Composable
 internal fun SettingsHost(
     graph: AppGraph,
@@ -70,7 +59,6 @@ internal fun SettingsHost(
     onSignIn: () -> Unit,
     onReport: () -> Unit,
     onAbout: () -> Unit,
-    onChecked: () -> Unit,
     onClose: () -> Unit,
 ) {
     val quality by graph.settings.quality.collectAsStateWithLifecycle()
@@ -80,25 +68,13 @@ internal fun SettingsHost(
     val activity = LocalActivity.current
     var theme by remember { mutableStateOf(graph.settings.theme) }
     var betas by remember { mutableStateOf(graph.settings.betas) }
-    var check by remember { mutableStateOf(UpdateCheck.Idle) }
-    val scope = rememberCoroutineScope()
+    val check by graph.updater.asked.collectAsStateWithLifecycle()
     SettingsScreen(
         mobileData, signedIn, graph.settings::setMobileData, onSignIn, graph.cookies::signOut, onReport, onAbout,
         betas = betas,
-        onBetas = { graph.settings.betas = it; betas = it; check = UpdateCheck.Idle; graph.updater.forget() },
+        onBetas = { graph.settings.betas = it; betas = it; graph.updater.forget() },
         check = check,
-        onCheck = {
-            check = UpdateCheck.Running
-            scope.launch {
-                val worked = withContext(Dispatchers.IO) { graph.updater.check() }
-                check = when {
-                    !worked -> UpdateCheck.Failed
-                    graph.updater.available.value == null -> UpdateCheck.UpToDate
-                    else -> UpdateCheck.Idle
-                }
-                if (worked) onChecked()
-            }
-        },
+        onCheck = graph.updater::ask,
         quality = quality,
         onQuality = graph.settings::setQuality,
         theme = theme,
@@ -239,9 +215,16 @@ private fun CheckCell(check: UpdateCheck, onCheck: () -> Unit) {
     Cell(first = true, action) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.updates_check), color = MaterialTheme.colorScheme.primary)
-            if (check.text != null) {
+            val result = when (check) {
+                UpdateCheck.Running -> R.string.updates_checking
+                UpdateCheck.UpToDate -> R.string.updates_none
+                UpdateCheck.Failed -> R.string.updates_check_failed
+                // an update shows as a dialog, not here
+                UpdateCheck.Idle, UpdateCheck.Found -> null
+            }
+            if (result != null) {
                 Text(
-                    stringResource(check.text),
+                    stringResource(result),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -161,6 +161,34 @@ class JobsTest {
     }
 
     @Test
+    fun `a second cancel gets its whole Undo, whatever is left of the first`() = runBlocking {
+        val jobs = JobRepository(File(work, "jobs.json"))
+        val job = jobs.submit(request, "a video")
+        val source = FakeSource { dir ->
+            flow {
+                File(dir, "a.mp4.part").writeText("half")
+                emit(DownloadEvent.Progress(1, null, null))
+                awaitCancellation()
+            }
+        }
+        val runner = JobRunner(jobs, source, FakeStore(), work, undoTime = 1.seconds)
+        suspend fun cancelled() = coroutineScope {
+            val running = launch { runner.run(job) }
+            jobs.jobs.first { list -> (list.single().state as? JobState.Running)?.downloaded == 1L }
+            jobs.cancel(job.id)
+            running.join()
+        }
+        cancelled()
+        delay(500.milliseconds)
+        jobs.retry(job.id)
+        cancelled()
+        // past the first cancel's time, within the second's
+        delay(700.milliseconds)
+        assertTrue(File(work, "${job.id}/a.mp4.part").exists())
+        withTimeout(5.seconds) { while (File(work, job.id).exists()) delay(20.milliseconds) }
+    }
+
+    @Test
     fun `an entry this version can't read costs only that entry`() {
         val jobs = repository()
         val kept = jobs.submit(request, "kept")

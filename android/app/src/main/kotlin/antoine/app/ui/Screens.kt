@@ -93,7 +93,10 @@ import antoine.app.Quality
 import antoine.app.R
 import antoine.app.SignInActivity
 import antoine.app.Update
+import antoine.app.UpdateCheck
 import antoine.app.Waiting
+import antoine.app.isSubtitles
+import antoine.app.viewIntent
 import antoine.core.Failure
 import antoine.core.SavedFile
 import antoine.core.flow.Event
@@ -147,6 +150,14 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     // once a day at most (Updater); "Later" holds until the next start
     val update by graph.updater.available.collectAsStateWithLifecycle()
     var later by rememberSaveable { mutableStateOf(false) }
+    // the user asked for this one: it shows even after "Later"
+    val asked by graph.updater.asked.collectAsStateWithLifecycle()
+    LaunchedEffect(asked) {
+        if (asked == UpdateCheck.Found) {
+            later = false
+            graph.updater.clearAsked()
+        }
+    }
     val updating by graph.updater.updating.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { graph.updater.checkIfDue() } }
     if (note) {
@@ -177,9 +188,13 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val back = if (page == Page.About) Page.Settings else Page.Main
     Slides(page, { it.ordinal }, back.takeIf { it != page }, onBack = { page = back }) { shown ->
         when (shown) {
-            Page.Main -> MainPage(model, graph, signIn) { page = Page.Settings }
+            Page.Main -> MainPage(model, graph, signIn) {
+                // the last check's result is old news by now
+                graph.updater.clearAsked()
+                page = Page.Settings
+            }
             Page.Settings ->
-                SettingsHost(graph, model, signIn, report, onAbout = { page = Page.About }, onChecked = { later = false }) { page = Page.Main }
+                SettingsHost(graph, model, signIn, report, onAbout = { page = Page.About }) { page = Page.Main }
             Page.About -> AboutScreen { page = Page.Settings }
         }
     }
@@ -528,8 +543,6 @@ internal fun folder(files: List<SavedFile>) =
 
 internal val SavedFile.isAudio get() = "/audio/" in location
 
-private val String.isSubtitles get() = endsWith(".srt") || endsWith(".vtt")
-
 /** The file's name as Android shows it; its number until that is known. */
 @Composable
 private fun fileName(file: SavedFile): String {
@@ -546,11 +559,7 @@ private fun fileName(file: SavedFile): String {
 }
 
 internal fun open(context: Context, file: SavedFile) {
-    val uri = Uri.parse(file.location)
-    // few apps take the subtitle types, and with only one Android opens it without asking; any text app reads them
-    val type = context.contentResolver.getType(uri).let { if (it == "application/x-subrip" || it == "text/vtt") "text/plain" else it }
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    start(context, view)
+    start(context, viewIntent(context.contentResolver, file))
 }
 
 /** Read access is granted by hand, with ClipData too: Android 18 stops granting it for EXTRA_STREAM (plan §3.7). */

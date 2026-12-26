@@ -1,0 +1,7 @@
+Fixed:
+- Open on saved subtitles lets you choose a text app.
+- Undo after a second cancel keeps what was downloaded.
+- Betas are not offered after you turn them off.
+- Turning the phone keeps the result of "Check for updates".
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, updating inside the app fails. Install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

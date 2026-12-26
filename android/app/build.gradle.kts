@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.georgehadji.antoine"
         minSdk = 29
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.1.0-beta.13"
+        versionCode = 14
+        versionName = "0.1.0-beta.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

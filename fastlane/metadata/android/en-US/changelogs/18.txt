@@ -1,0 +1,6 @@
+Changed:
+- Report a problem opens an email to POLYTONIK, who make Antoine. You see the report before you send it.
+
+On beta 14 or older, turn on "Offer beta versions" in Settings.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

@@ -11,6 +11,10 @@ import test from 'node:test'
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'antoine-cancel-'))
 const done = path.join(dir, 'one.mp4')
 const partial = path.join(dir, 'two.mp4')
+// what yt-dlp has open while it fetches a video in fragments, and what ffmpeg writes while it merges
+const extras = [partial + '.part-Frag4.part', path.join(dir, 'two.temp.mp4')]
+// another video's, whose name only starts the same
+const other = path.join(dir, 'two.mp4 (1).mp4.part')
 const fake = path.join(dir, 'fake-ytdlp.cjs')
 fs.writeFileSync(
   fake,
@@ -21,6 +25,7 @@ fs.writeFileSync(
     `  console.log(${JSON.stringify(done)})\n` +
     `}\n` +
     `console.log('[download] Destination: ' + ${JSON.stringify(partial)})\n` +
+    `for (const file of ${JSON.stringify([...extras, other])}) fs.writeFileSync(file, 'half a video')\n` +
     `fs.writeFileSync(${JSON.stringify(partial + '.part')}, 'half a video')\n` +
     `setInterval(() => {}, 1000)\n`,
 )
@@ -66,5 +71,7 @@ test('cancelling a single-video run still removes everything it wrote', async ()
   await cancelMidDownload('single')
   assert.equal(fs.existsSync(partial + '.part'), false)
   assert.equal(fs.existsSync(done), false)
+  assert.deepEqual(extras.filter(file => fs.existsSync(file)), [])
+  assert.equal(fs.existsSync(other), true, 'a file of another video stays')
   fs.rmSync(dir, {recursive: true, force: true})
 })

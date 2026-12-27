@@ -66,6 +66,18 @@ test('parseDownloadLine: progress lines, with NA fields and the next file resett
   assert.equal(next?.kind === 'progress' && next.progress.totalBytes, 900)
 })
 
+test('parseDownloadLine: each video of a playlist counts its files from the first again', () => {
+  const state = newParseState()
+  const parts = ['one', 'two'].flatMap(id => {
+    parseDownloadLine(state, `[info] ${id}: Downloading 1 format(s): 137+140`)
+    return ['ANTOINE|10|1000|NA|1|1', 'ANTOINE|1000|1000|NA|1|1', 'ANTOINE|10|90|NA|1|1'].map(line => {
+      const event = parseDownloadLine(state, line)
+      return event?.kind === 'progress' && event.progress.part
+    })
+  })
+  assert.deepEqual(parts, [0, 0, 1, 0, 0, 1])
+})
+
 test('parseDownloadLine: destinations, processing and the final path', () => {
   const state = newParseState()
   const abs = path.join(os.tmpdir(), 'v [id] 240p.mp4')

@@ -284,6 +284,9 @@ export function parseDownloadLine(state: ParseState, rawLine: string): LineEvent
   if (line.includes('Downloading 1 format(s):')) {
     // "[info] xxx: Downloading 1 format(s): 395+251" — each id is one file
     state.totalParts = (line.split('format(s):')[1] ?? '').trim().split('+').length
+    // a playlist prints it for each video, whose files count from the first again
+    state.part = 0
+    state.lastDownloaded = 0
   } else if (line.includes('[Merger]') || line.includes('[ExtractAudio]')) {
     const merging = /^\[Merger\] Merging formats into "(.+)"$/.exec(line)?.[1]
     const extracting = /^\[ExtractAudio\] Destination: (.+)$/.exec(line)?.[1]
@@ -487,13 +490,18 @@ export async function downloadWithRefresh(
   }
 }
 
-function removePartials(destinations: string[]): Promise<unknown> {
-  return Promise.allSettled(
-    destinations
-      .flatMap(dest => [dest, `${dest}.part`, `${dest}.ytdl`])
-      // ffmpeg may still hold the file for a moment after a cancel; retry on EBUSY/EPERM
-      .map(file => fs.rm(file, {force: true, maxRetries: 5, retryDelay: 100})),
-  )
+/** Removes what yt-dlp may have written for each file: itself, its parts, and what ffmpeg was making of it (`x.temp.mp4`). */
+async function removePartials(destinations: string[]): Promise<unknown> {
+  // a fragment has its number in its name (`x.mp4.part-Frag4.part`), so those have to be looked up
+  const folders = [...new Set(destinations.map(dest => path.dirname(dest)))]
+  const present = (await Promise.all(folders.map(async dir => (await fs.readdir(dir).catch(() => [])).map(file => path.join(dir, file))))).flat()
+  const files = destinations.flatMap(dest => {
+    const {dir, name, ext} = path.parse(dest)
+    const fragment = `${path.normalize(dest)}.part-Frag`
+    return [dest, `${dest}.part`, `${dest}.ytdl`, path.join(dir, `${name}.temp${ext}`), ...present.filter(file => file.startsWith(fragment))]
+  })
+  // ffmpeg may still hold the file for a moment after a cancel; retry on EBUSY/EPERM
+  return Promise.allSettled(files.map(file => fs.rm(file, {force: true, maxRetries: 5, retryDelay: 100})))
 }
 
 function toNumber(value: string | undefined): number | undefined {

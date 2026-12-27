@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the settings and the recent links (both in settings.xml) go to a backup or a new phone. Everything else stays: the
+     sign-in page's WebView keeps its own copy of the Google cookies in app_webview, and the jobs' files are not on another phone -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="settings.xml" />
+    </device-transfer>
+</data-extraction-rules>

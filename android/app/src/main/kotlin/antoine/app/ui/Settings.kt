@@ -4,6 +4,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,70 +118,41 @@ fun SettingsScreen(
         ConfirmDialog(R.string.recent_clear_title, R.string.recent_clear_text, R.string.clear, { clearing = false }, onClearRecent)
     }
     Page(stringResource(R.string.settings), onClose) {
-        GroupLabel(stringResource(R.string.quality_title))
-        Group(Modifier.selectableGroup()) {
-            Quality.entries.forEachIndexed { index, value ->
-                val on = value == quality
-                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onQuality(value) }, role = Role.RadioButton)) {
-                    val label = when {
-                        value == Quality.Audio -> stringResource(R.string.quality_audio)
-                        value.height != null -> stringResource(R.string.quality_up_to, value.height)
-                        else -> stringResource(R.string.best_available)
-                    }
-                    Text(label, Modifier.weight(1f))
-                    Chosen(on)
+        GroupLabel(stringResource(R.string.settings_general))
+        Group {
+            val qualities = Quality.entries.map {
+                it to when {
+                    it == Quality.Audio -> stringResource(R.string.quality_audio)
+                    it.height != null -> stringResource(R.string.quality_up_to, it.height)
+                    else -> stringResource(R.string.best_available)
                 }
             }
-        }
-        GroupNote(stringResource(R.string.quality_note))
-
-        GroupLabel(stringResource(R.string.mobile_data_title))
-        Group(Modifier.selectableGroup()) {
-            listOf(
-                MobileData.Ask to R.string.mobile_data_ask,
-                MobileData.Always to R.string.mobile_data_always,
-                MobileData.WifiOnly to R.string.mobile_data_wifi,
-            ).forEachIndexed { index, (value, label) ->
-                val on = value == mobileData
-                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onMobileData(value) }, role = Role.RadioButton)) {
-                    Text(stringResource(label), Modifier.weight(1f))
-                    Chosen(on)
-                }
-            }
+            val mobile = listOf(
+                MobileData.Ask to stringResource(R.string.mobile_data_ask),
+                MobileData.Always to stringResource(R.string.mobile_data_always),
+                MobileData.WifiOnly to stringResource(R.string.mobile_data_wifi),
+            )
+            val themes = listOf(
+                Theme.System to stringResource(R.string.theme_system),
+                Theme.Light to stringResource(R.string.theme_light),
+                Theme.Dark to stringResource(R.string.theme_dark),
+            )
+            PickCell(R.string.quality_title, first = true, qualities, quality, onQuality, R.string.quality_note)
+            PickCell(R.string.mobile_data_title, first = false, mobile, mobileData, onMobileData, R.string.mobile_data_note)
+            PickCell(R.string.theme_title, first = false, themes, theme, onTheme)
         }
 
-        GroupNote(stringResource(R.string.mobile_data_note))
-
-        GroupLabel(stringResource(R.string.theme_title))
-        Group(Modifier.selectableGroup()) {
-            listOf(
-                Theme.System to R.string.theme_system,
-                Theme.Light to R.string.theme_light,
-                Theme.Dark to R.string.theme_dark,
-            ).forEachIndexed { index, (value, label) ->
-                val on = value == theme
-                Cell(first = index == 0, Modifier.selectable(selected = on, onClick = { onTheme(value) }, role = Role.RadioButton)) {
-                    Text(stringResource(label), Modifier.weight(1f))
-                    Chosen(on)
-                }
-            }
-        }
-
-        GroupLabel(stringResource(R.string.youtube_account))
+        GroupLabel(stringResource(R.string.settings_account))
         Group {
             Cell(first = true, Modifier.clickable(role = Role.Button, onClick = { if (signedIn) signingOut = true else onSignIn() })) {
-                Text(
+                TwoLines(
                     stringResource(if (signedIn) R.string.sign_out else R.string.sign_in),
-                    color = if (signedIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    stringResource(if (signedIn) R.string.signed_in else R.string.signed_out),
+                    if (signedIn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
-        }
-        GroupNote(stringResource(if (signedIn) R.string.signed_in else R.string.signed_out))
-
-        if (hasRecent) {
-            GroupLabel(stringResource(R.string.recent_title))
-            Group {
-                Cell(first = true, Modifier.clickable(role = Role.Button, onClick = { clearing = true })) {
+            if (hasRecent) {
+                Cell(first = false, Modifier.clickable(role = Role.Button, onClick = { clearing = true })) {
                     Text(stringResource(R.string.recent_clear), color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -206,6 +178,50 @@ fun SettingsScreen(
     }
 }
 
+/** A setting with one of a few values: the row shows the picked one, and a tap opens the list. A pick closes it. */
+@Composable
+private fun <T> PickCell(title: Int, first: Boolean, options: List<Pair<T, String>>, picked: T, onPick: (T) -> Unit, note: Int? = null) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Cell(first, Modifier.clickable(role = Role.Button, onClick = { open = true })) {
+        TwoLines(stringResource(title), options.first { it.first == picked }.second)
+        Chevron()
+    }
+    if (!open) return
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(stringResource(title)) },
+        text = {
+            // large text makes the list taller than the screen
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.selectableGroup()) {
+                    options.forEachIndexed { index, (value, label) ->
+                        val on = value == picked
+                        val pick = { open = false; onPick(value) }
+                        Cell(first = index == 0, Modifier.selectable(selected = on, onClick = pick, role = Role.RadioButton)) {
+                            val ink = MaterialTheme.colorScheme.onSurface
+                            Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.bodyLarge)
+                            Chosen(on)
+                        }
+                    }
+                }
+                if (note != null) GroupNote(stringResource(note))
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** A row's text, with a smaller line under it. */
+@Composable
+private fun RowScope.TwoLines(text: String, under: String?, color: Color = Color.Unspecified) {
+    Column(Modifier.weight(1f)) {
+        Text(text, color = color)
+        if (under != null) {
+            Text(under, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** "Check for updates", with how the last check went under it. A screen reader says the result when it comes. */
 @Composable
 private fun CheckCell(check: UpdateCheck, onCheck: () -> Unit) {
@@ -213,23 +229,14 @@ private fun CheckCell(check: UpdateCheck, onCheck: () -> Unit) {
         .clickable(enabled = check != UpdateCheck.Running, role = Role.Button, onClick = onCheck)
         .semantics { liveRegion = LiveRegionMode.Polite }
     Cell(first = true, action) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.updates_check), color = MaterialTheme.colorScheme.primary)
-            val result = when (check) {
-                UpdateCheck.Running -> R.string.updates_checking
-                UpdateCheck.UpToDate -> R.string.updates_none
-                UpdateCheck.Failed -> R.string.updates_check_failed
-                // an update shows as a dialog, not here
-                UpdateCheck.Idle, UpdateCheck.Found -> null
-            }
-            if (result != null) {
-                Text(
-                    stringResource(result),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        val result = when (check) {
+            UpdateCheck.Running -> R.string.updates_checking
+            UpdateCheck.UpToDate -> R.string.updates_none
+            UpdateCheck.Failed -> R.string.updates_check_failed
+            // an update shows as a dialog, not here
+            UpdateCheck.Idle, UpdateCheck.Found -> null
         }
+        TwoLines(stringResource(R.string.updates_check), result?.let { stringResource(it) }, MaterialTheme.colorScheme.primary)
     }
 }
 

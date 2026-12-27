@@ -495,10 +495,16 @@ class ScreensTest {
                 )
             }
         }
-        rule.onNodeWithText("Up to 720p").performScrollTo().assertIsSelected()
-        rule.onNodeWithText("MP3, sound only").performScrollTo().performClick()
-        rule.onNodeWithText("Dark").performScrollTo().assertIsSelected()
-        rule.onNodeWithText("Light").performScrollTo().performClick()
+        // each row shows its pick, and opens the list: the pick is ticked there, and a tap on another closes it
+        for ((title, now, other) in listOf(Triple("Quality", "Up to 720p", "MP3, sound only"), Triple("Theme", "Dark", "Light"))) {
+            rule.onNode(hasText(title) and hasText(now)).performScrollTo().performClick()
+            rule.onNode(hasText(now) and hasAnyAncestor(isDialog())).performScrollTo().assertIsSelected()
+            rule.onNodeWithText(other).performScrollTo().performClick()
+            rule.onNode(isDialog()).assertDoesNotExist()
+        }
+        rule.onNodeWithText("Downloads on mobile data").performScrollTo().performClick()
+        rule.onNodeWithText("waits for Wi-Fi", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Cancel").performClick()
 
         rule.onNodeWithText("Clear recent links").performScrollTo().performClick()
         rule.onNodeWithText("Cancel").performClick()
@@ -526,9 +532,9 @@ class ScreensTest {
     }
 
     @Test
-    fun aboutListsTheParts() {
+    fun aboutShowsPrivacy() {
         rule.setContent { AntoineTheme { AboutScreen {} } }
-        rule.onNodeWithText("FFmpeg 9.1 · LGPL 3.0", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("Privacy").performScrollTo().assertExists()
         rule.onNodeWithText("Back").performClick()
     }
 }

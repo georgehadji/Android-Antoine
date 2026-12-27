@@ -1,0 +1,7 @@
+Changed:
+- Settings is shorter. Quality, mobile data and theme are one row each: tap one to change it.
+- About no longer lists the open-source parts.
+
+On beta 14 or older, turn on "Offer beta versions" in Settings.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

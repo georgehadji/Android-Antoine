@@ -1,0 +1,6 @@
+Fixed:
+- A phone backup no longer takes the cookies of your YouTube sign-in. Only your settings and recent links are backed up. On a new phone, sign in again.
+
+On beta 14 or older, turn on "Offer beta versions" in Settings.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

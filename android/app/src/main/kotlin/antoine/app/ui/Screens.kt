@@ -142,7 +142,9 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
     val signIn = { context.startActivity(Intent(context, SignInActivity::class.java)) }
     val scope = rememberCoroutineScope()
     // the report and the check read exit traces and files, so they stay off the main thread
-    val report: () -> Unit = { scope.launch { context.startActivity(withContext(Dispatchers.IO) { graph.diagnostics.shareIntent() }) } }
+    val report: () -> Unit = {
+        scope.launch { graph.diagnostics.sendReport(context, withContext(Dispatchers.IO) { graph.diagnostics.report() }) }
+    }
     // the first start shows the fair-use note; a start after a crash offers the report
     var note by rememberSaveable { mutableStateOf(!graph.settings.noteSeen) }
     // null until checked

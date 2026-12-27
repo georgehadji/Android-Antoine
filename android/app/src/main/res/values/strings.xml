@@ -166,11 +166,11 @@
     <string name="privacy_title">Privacy</string>
     <string name="privacy">Antoine connects only to the sites you download from, to GitHub for yt-dlp and app updates, and to Google when you sign in to YouTube. It collects nothing and sends nothing about you.</string>
     <string name="help_title">Help</string>
-    <string name="report_hint">A report lists the app and Android versions and why the app last stopped. You see it before you send it, and you choose where it goes.</string>
+    <string name="report_hint">A report lists the app and Android versions and why the app last stopped. It opens as an email to POLYTONIK, who make Antoine. You see it before you send it.</string>
     <string name="report">Report a problem</string>
     <string name="stopped_title">Antoine stopped unexpectedly</string>
     <string name="stopped_text">A report can help fix it. You see it before you send it.</string>
-    <string name="share_report">Share report</string>
+    <string name="share_report">Send report</string>
     <string name="close">Close</string>
     <string name="ok">OK</string>
 </resources>

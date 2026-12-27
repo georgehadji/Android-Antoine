@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.net.toUri
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -75,11 +77,17 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
         }
     }.take(REPORT_MAX)
 
-    /** The share sheet with the report as plain text, so the user sees it before it goes anywhere. */
-    fun shareIntent(): Intent = Intent.createChooser(
-        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Antoine report").putExtra(Intent.EXTRA_TEXT, report()),
-        null,
-    )
+    /** Opens an email to [REPORT_TO] with the report as its text, so the user sees it before it goes anywhere. */
+    fun sendReport(from: Context, report: String) {
+        fun Intent.filled() = putExtra(Intent.EXTRA_SUBJECT, "Antoine report").putExtra(Intent.EXTRA_TEXT, report)
+        try {
+            from.startActivity(Intent(Intent.ACTION_SENDTO, "mailto:$REPORT_TO".toUri()).filled())
+        } catch (_: ActivityNotFoundException) {
+            // no email app: the share sheet still lets the report out
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_EMAIL, arrayOf(REPORT_TO)).filled()
+            from.startActivity(Intent.createChooser(send, null))
+        }
+    }
 
     private fun exits(): List<ApplicationExitInfo> =
         if (Build.VERSION.SDK_INT < 30) {
@@ -89,6 +97,7 @@ class Diagnostics(private val context: Context, private val ytdlpVersion: () -> 
         }
 
     private companion object {
+        const val REPORT_TO = "hello@polytonik.co"
         const val SEEN = "report_seen"
         const val EXITS = 5
         const val TRACE_MAX = 32_000

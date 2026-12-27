@@ -642,7 +642,7 @@ class Whisper private constructor(private val ctx: Long) : AutoCloseable {
 - Tested in landscape on the phone (about 940 dp wide): Try again in the pane re-ran a failed clip and saved it. One more Compose test covers the pane's buttons.
 - About (from Settings): the version, the fair-use note, the privacy note from §7.6, and every open-source part with its licence and a link. FFmpeg's link goes to `android/tools`, where its source and configure flags are.
 - The fair-use note shows once, as a dialog at the first start.
-- `Diagnostics` (§7.2): an uncaught-exception handler keeps the Java stack trace in `filesDir/crash.txt`. The next start after a crash, ANR or memory kill shows "Antoine stopped unexpectedly" with Share report. Settings has Report a problem. The report has the app, yt-dlp and Android versions, the device, the last 5 exit reasons with ANR traces, and the last Java crash. It goes to the share sheet as plain text.
+- `Diagnostics` (§7.2): an uncaught-exception handler keeps the Java stack trace in `filesDir/crash.txt`. The next start after a crash, ANR or memory kill shows "Antoine stopped unexpectedly" with Send report. Settings has Report a problem. The report has the app, yt-dlp and Android versions, the device, the last 5 exit reasons with ANR traces, and the last Java crash. It opens as an email to `hello@polytonik.co`, or in the share sheet on a phone with no email app.
 - Android keeps exit reasons across a data wipe and a reinstall. The first start marks them seen, so a fresh install shows no report.
 - Not built yet from §7.2: the in-memory log of the last 500 lines, and yt-dlp's Python traceback for a `Failure.Tool`.
 - Tested on the Android 17 emulator: the note once, `adb shell am crash` then the dialog and the report in the share sheet.
@@ -873,7 +873,7 @@ Nothing is sent anywhere unless the user sends it.
 - **Log.** The last 500 log lines stay in memory and are written to a file on a crash.
   - Links are cut down to the site name.
   - Titles, cookies and tokens never enter the log.
-- **What the user sees.** After a crash, ANR or memory kill, the next start shows "Antoine stopped unexpectedly" with a **Share report** button. Settings has "Report a problem", which builds the same report at any time.
+- **What the user sees.** After a crash, ANR or memory kill, the next start shows "Antoine stopped unexpectedly" with a **Send report** button. Settings has "Report a problem", which builds the same report at any time.
 - **The report** is one text file:
   - app version and versionCode, yt-dlp version, Android version, device model, ABI
   - the exit reason and the trace

@@ -1,0 +1,8 @@
+Fixed:
+- Recent links could get lost, or come back after you cleared them.
+- On a wide window, Try again in the list of downloads now also updates the error screen beside it.
+- "Android didn't let the download start" goes away once it runs.
+
+On beta 14 or older, turn on "Offer beta versions" in Settings.
+
+On Xiaomi, Redmi and POCO phones with beta 4 or older, install the APK from your browser over the old version. Do not uninstall first: that deletes your settings.

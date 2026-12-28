@@ -324,9 +324,17 @@ class ScreensTest {
         val job = Job("1", request, "A video", JobState.Running(waiting = Waiting.Wifi), since = 0)
         show(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), job, refused = true)
         rule.onNodeWithText("Waiting for Wi-Fi").assertExists()
-        rule.onNodeWithText("Android didn’t let the download start. It starts when you open Antoine again.").assertExists()
+        rule.onNodeWithText("Android didn’t let the download start. It starts when you open Antoine again.").assertDoesNotExist()
         rule.onNodeWithText("Use mobile data").performClick()
         assertEquals(1, allowed)
+    }
+
+    @Test
+    fun aRefusedStartIsSaidWhileTheJobWaits() {
+        val request = DownloadRequest("https://a", video, null, playlist = false, items = null, clip = null)
+        val job = Job("1", request, "A video", JobState.Queued, since = 0)
+        show(FlowState(phase = Phase.Downloading(video, false), url = "https://a"), job, refused = true)
+        rule.onNodeWithText("Android didn’t let the download start. It starts when you open Antoine again.").assertExists()
     }
 
     @Test

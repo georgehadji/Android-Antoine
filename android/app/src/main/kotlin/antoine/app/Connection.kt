@@ -106,16 +106,20 @@ class Settings(context: Context, private val betasByDefault: Boolean) {
         first.value = value
     }
 
-    /** Recent links, newest first (core's `remember` keeps at most 10). Unreadable reads as empty. */
-    val history: List<String>
-        get() = try {
+    private val links = MutableStateFlow(
+        try {
             Json.decodeFromString<List<String>>(prefs.getString(HISTORY, null) ?: "[]")
         } catch (ignored: SerializationException) {
             emptyList()
-        }
+        },
+    )
 
-    fun setHistory(links: List<String>) {
-        prefs.edit().putString(HISTORY, Json.encodeToString(links)).apply()
+    /** Recent links, newest first (core's `remember` keeps at most 10). Unreadable reads as empty. */
+    val history: StateFlow<List<String>> = links.asStateFlow()
+
+    fun setHistory(value: List<String>) {
+        prefs.edit().putString(HISTORY, Json.encodeToString(value)).apply()
+        links.value = value
     }
 
     /** A change recreates the activity (ui/Theme.kt), so the screen needs no flow of it. */

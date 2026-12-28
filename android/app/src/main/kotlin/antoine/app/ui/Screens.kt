@@ -206,7 +206,6 @@ fun MainScreen(model: MainViewModel, graph: AppGraph) {
 /** The flow, with the jobs under its link box or beside it. */
 @Composable
 private fun MainPage(model: MainViewModel, graph: AppGraph, onSignIn: () -> Unit, onSettings: () -> Unit) {
-    val context = LocalContext.current
     val state by model.flow.collectAsStateWithLifecycle()
     val id by model.jobId.collectAsStateWithLifecycle()
     val refused by model.startRefused.collectAsStateWithLifecycle()
@@ -233,7 +232,7 @@ private fun MainPage(model: MainViewModel, graph: AppGraph, onSignIn: () -> Unit
     AskForNotifications(state.phase is Phase.Downloading, graph.settings)
     val jobActions = JobActions(
         onCancel = model.undoable::cancel,
-        onRetry = { graph.jobs.retry(it); graph.startWork(context) },
+        onRetry = model::retry,
         onAllowMobileData = graph.jobs::allowMobileData,
         onShow = model::show,
         onRemove = { model.undoable.remove(setOf(it)) },
@@ -467,7 +466,8 @@ private fun DownloadingPane(state: FlowState, job: Job?, refused: Boolean, actio
     if (running?.waiting == Waiting.Wifi) {
         Pill(stringResource(R.string.use_mobile_data), actions.onAllowMobileData, Modifier.fillMaxWidth(), Kind.Accent)
     }
-    if (refused) Problem(stringResource(R.string.start_refused))
+    // opening the app again starts the job, and then this is no longer true
+    if (refused && running == null) Problem(stringResource(R.string.start_refused))
     NotificationsOff()
     Pill(stringResource(R.string.another), actions.onLeave, Modifier.padding(top = 12.dp))
     Pill(stringResource(R.string.cancel), actions.onCancel, kind = Kind.Plain)

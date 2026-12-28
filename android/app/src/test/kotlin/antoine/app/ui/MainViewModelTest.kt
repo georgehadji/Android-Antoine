@@ -19,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -42,7 +43,7 @@ class MainViewModelTest {
     private lateinit var jobs: JobRepository
     private val source = FakeSource()
     private val saved = SavedStateHandle()
-    private var history = emptyList<String>()
+    private val history = MutableStateFlow(emptyList<String>())
     private var starts = 0
     private var cookies: String? = null
     private val link = "https://www.youtube.com/watch?v=abc"
@@ -58,7 +59,10 @@ class MainViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun model(state: SavedStateHandle = saved) =
-        MainViewModel(state, source, jobs, history, { history = it }, startWork = { starts++; true }, cookies = { cookies })
+        MainViewModel(
+            state, source, jobs, history, { history.value = it }, startWork = { starts++; true }, cookies = { cookies },
+            io = UnconfinedTestDispatcher(),
+        )
 
     /** What Android hands a new process: the same keys and values. */
     private fun afterDeath() = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
@@ -89,11 +93,48 @@ class MainViewModelTest {
 
     @Test
     fun `clearing the recent links empties the screen and the saved list`() {
-        history = listOf(link)
+        history.value = listOf(link)
         val model = model()
         model.clearHistory()
         assertEquals(emptyList<String>(), model.flow.value.history)
-        assertEquals(emptyList<String>(), history)
+        assertEquals(emptyList<String>(), history.value)
+    }
+
+    @Test
+    fun `two open screens share one list of recent links`() {
+        val old = "https://vimeo.com/1"
+        history.value = listOf(old)
+        val first = model()
+        val second = model(SavedStateHandle())
+        val id = picked(second)
+        jobs.start(id)
+        first.clearHistory()
+        assertEquals(emptyList<String>(), second.flow.value.history)
+        jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
+        assertEquals(listOf(link), history.value, "a cleared link stays cleared")
+        assertEquals(listOf(link), first.flow.value.history)
+    }
+
+    @Test
+    fun `Try again in the list takes the job's error screen along, and leaves another job's alone`() {
+        val model = model()
+        val other = picked(model)
+        jobs.start(other)
+        model.leave()
+        jobs.finish(other, JobState.Failed(Failure.Network("gone")))
+        val id = picked(model)
+        jobs.start(id)
+        jobs.finish(id, JobState.Failed(Failure.Network("gone")))
+        assertTrue(model.flow.value.phase is Phase.Error)
+
+        model.retry(other)
+        assertEquals(JobState.Queued, jobs.get(other)?.state)
+        assertTrue(model.flow.value.phase is Phase.Error)
+        model.retry(id)
+        assertEquals(JobState.Queued, jobs.get(id)?.state)
+        assertTrue(model.flow.value.phase is Phase.Downloading)
+        assertEquals(id, model.jobId.value)
+        assertEquals(4, starts)
     }
 
     @Test
@@ -103,7 +144,7 @@ class MainViewModelTest {
         jobs.start(id)
         jobs.finish(id, JobState.Done(listOf(SavedFile("content://a"))))
         assertEquals(Phase.Done(listOf(SavedFile("content://a"))), model.flow.value.phase)
-        assertEquals(listOf(link), history)
+        assertEquals(listOf(link), history.value)
     }
 
     @Test

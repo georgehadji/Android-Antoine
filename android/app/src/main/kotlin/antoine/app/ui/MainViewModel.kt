@@ -16,6 +16,7 @@ import antoine.core.flow.Phase
 import antoine.core.flow.reduce
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -41,14 +42,16 @@ class MainViewModel(
     private val saved: SavedStateHandle,
     private val source: MediaSource,
     private val jobs: JobRepository,
-    history: List<String>,
+    /** The app's one list of recent links: a link shared from another app can open a second screen, with its own model. */
+    private val history: StateFlow<List<String>>,
     private val onHistory: (List<String>) -> Unit,
     /** Starts the job service; false when Android refused (the app is not on screen). */
     private val startWork: () -> Boolean,
     /** The signed-in cookies file, or null. */
     private val cookies: () -> String? = { null },
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-    private val state = MutableStateFlow(FlowState(history = history))
+    private val state = MutableStateFlow(FlowState(history = history.value))
     val flow: StateFlow<FlowState> = state.asStateFlow()
 
     private val job = MutableStateFlow<String?>(null)
@@ -76,6 +79,7 @@ class MainViewModel(
     private var follow: Job? = null
 
     init {
+        viewModelScope.launch { history.collect { links -> state.value = state.value.copy(history = links) } }
         val url = saved.get<String>(URL)
         state.value = state.value.copy(urlInput = saved.get<String>(INPUT).orEmpty())
         // a fresh start (Back closed the screen, the job went on) shows the job still running
@@ -92,7 +96,8 @@ class MainViewModel(
     }
 
     fun onEvent(event: Event) {
-        val before = state.value
+        // another screen's change to the links may still be on its way to [state]
+        val before = state.value.copy(history = history.value)
         val transition = reduce(before, event)
         state.value = transition.state
         if (transition.state.history != before.history) onHistory(transition.state.history)
@@ -118,6 +123,12 @@ class MainViewModel(
         } else {
             onEvent(Event.Submit(now.url))
         }
+    }
+
+    /** Try again from the list of downloads. The error screen beside the list goes with its job. */
+    fun retry(id: String) {
+        if (id == job.value && state.value.phase is Phase.Error) return retry()
+        if (jobs.retry(id)) refused.value = !startWork()
     }
 
     /**
@@ -161,10 +172,7 @@ class MainViewModel(
         saved[INPUT] = text
     }
 
-    fun clearHistory() {
-        state.value = state.value.copy(history = emptyList())
-        onHistory(emptyList())
-    }
+    fun clearHistory() = onHistory(emptyList())
 
     private fun run(effect: Effect) {
         when (effect) {
@@ -224,7 +232,7 @@ class MainViewModel(
     private fun discard(path: String) {
         val used = jobs.jobs.value.any { it.request.infoJsonPath == path && it.state !is JobState.Done }
         if (used) return
-        viewModelScope.launch { withContext(Dispatchers.IO) { File(path).delete() } }
+        viewModelScope.launch { withContext(io) { File(path).delete() } }
     }
 
     private fun remember(flow: FlowState) {
